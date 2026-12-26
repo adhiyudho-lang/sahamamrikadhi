@@ -1,0 +1,49 @@
+name: Perbarui & deploy dashboard
+
+# Mengambil data lalu menerbitkan ke GitHub Pages. Data tidak di-commit; disimpan antar-run lewat cache.
+# Syarat: Settings -> Pages -> Source: "GitHub Actions". Jadwal hanya berjalan di branch default.
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,37 9-23 * * 1-5" # pre-market sampai after-hours
+    - cron: "23 1,7,13,19 * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.cjs
+      - uses: actions/cache@v4
+        with:
+          path: data
+          key: data-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: data-
+      - run: node recorder/build.cjs
+      - run: |
+          mkdir _site
+          cp -r index.html style.css engine.js app.js vendor data .nojekyll _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
