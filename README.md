@@ -41,6 +41,7 @@ Token hanya hilang dari daftar bila ada pengumuman delisting atau berhenti di Bi
 
 ## Mengubah
 
+- Logo: `logos/<TICKER>.webp` (96×96). Token baru tanpa file memakai logo dari FMP, atau huruf ticker bila tidak ada.
 - Watchlist inti dan jenis ETF: `config/watchlist.json`
 - Tes: `node --test tests/*.test.cjs`
 - Data baru di komputer sendiri: `node recorder/build.cjs` (`FULL=1` untuk semua), lalu `python3 -m http.server`

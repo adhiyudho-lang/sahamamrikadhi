@@ -34,7 +34,13 @@ const vma = s => ok(s.ma200) ? s.price / s.ma200 - 1 : null;
 const scr = s => s.score ? `<span class="scr ${s.score.label}" title="Skor ${s.score.total} · ${s.score.label}">${s.score.total}</span>${s.etf ? `<span class="sub">tren saja</span>` : ""}` : `<span class="scr" title="Tidak diberi skor">–</span>`;
 // Skor ETF hanya dari tren, tidak sebanding dengan saham: diurutkan di bawahnya.
 const rank = s => s.score ? s.score.total - (s.etf ? 1000 : 0) : null;
-const logo = s => `<span class="logo" aria-hidden="true">${esc(s.t.slice(0, 4))}</span>`;
+// Logo dari folder logos/. Token baru yang belum punya file: coba FMP, lalu kembali ke huruf ticker.
+const logo = (s, sm) => { const f = noLogo.get(s.t); return `<span class="logo${sm ? " sm" : ""}${f === 2 ? "" : " has"}" aria-hidden="true">${f === 2 ? esc(s.t.slice(0, 4)) : `<img src="${logoSrc(s.t, f)}" alt="" data-logo="${esc(s.t)}" decoding="async">`}</span>`; };
+const noLogo = new Map(), logoSrc = (t, f) => f ? `https://financialmodelingprep.com/image-stock/${encodeURIComponent(t)}.png` : `logos/${encodeURIComponent(t)}.webp`;
+document.addEventListener("error", e => {
+  const i = e.target, t = i.dataset?.logo; if (!t) return;
+  if (i.src.includes("/logos/")) { noLogo.set(t, Math.max(1, noLogo.get(t) || 0)); i.src = logoSrc(t, 1); } else { noLogo.set(t, 2); i.parentNode.classList.remove("has"); i.replaceWith(t.slice(0, 4)); }
+}, true);
 const row = (s, sub, right) => `<button type="button" class="row" data-t="${esc(s.t)}">${logo(s)}<span class="id"><b>${esc(s.t)}</b><small>${sub}</small></span><span class="r">${right}</span></button>`;
 const tile = (k, v, s) => `<div class="ms"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
 const head = (h, sm = "") => `<div class="sec-h"><h2>${h}</h2><small>${sm}</small></div>`;
@@ -162,7 +168,7 @@ function home() {
     <span class="foot">Vol = sesi ${vd ? new Intl.DateTimeFormat("id-ID", { timeZone: "UTC", weekday: "long", day: "numeric", month: "short" }).format(vd) : "terakhir"}, ▲▼ dibanding sesi sebelumnya.${half ? " Sesi itu hanya setengah hari, jadi wajar volumenya turun." : ""} MA200 = jarak harga dari rata-rata 200 hari.</span></section>
   <section class="panel"><div class="hh"><h2>Posisi terhadap MA200</h2><div class="mini">${fc("macore", true, "Watchlist")}${fc("macore", false, "Semua")}</div></div>
     <div class="seg" role="group" aria-label="Posisi terhadap MA200"><button type="button" data-set="ma:true" aria-pressed="${S.ma}">Di atas (${up.length})</button><button type="button" data-set="ma:false" aria-pressed="${!S.ma}">Di bawah (${dn.length})</button></div>
-    <div class="mal">${list.slice(0, n).map(s => `<button type="button" data-t="${esc(s.t)}"><b>${esc(s.t)}</b><i><u style="width:${(Math.abs(vma(s)) / mx * 100).toFixed(1)}%;background:var(--${vma(s) > 0 ? "buy" : "sell"})"></u></i><span class="num ${cls(vma(s))}">${pct(vma(s))}</span></button>`).join("") || none("Tidak ada")}</div>
+    <div class="mal">${list.slice(0, n).map(s => `<button type="button" data-t="${esc(s.t)}">${logo(s, 1)}<b>${esc(s.t)}</b><i><u style="width:${(Math.abs(vma(s)) / mx * 100).toFixed(1)}%;background:var(--${vma(s) > 0 ? "buy" : "sell"})"></u></i><span class="num ${cls(vma(s))}">${pct(vma(s))}</span></button>`).join("") || none("Tidak ada")}</div>
     ${list.length > n ? `<button type="button" class="more" data-more="ma" style="display:block;margin:0 auto 10px">Tampilkan ${list.length - n} lagi</button>` : ""}
     <span class="foot">Di atas MA200 berarti tren jangka panjang naik. Jarak yang sangat jauh juga berarti harga sudah naik banyak. Ketuk nama untuk grafik.</span></section>
   <div class="grid2">
@@ -180,7 +186,7 @@ function drawHeat() {
     const lv = w >= 165 && h >= 136 ? 4 : w >= 92 && h >= (w < 124 ? 118 : 104) ? 3 : w >= 56 && h >= 50 ? 2 : w >= 30 && h >= 20 ? 1 : 0;
     const lab = `${s.t} harga ${usd(s.price)}, ${pct(s.chg)}, volume ${big(s.volD)}${ok(vc) ? ` (${pct(vc, 0)})` : ""}${ok(ma) ? `, ${pct(ma, 0)} dari MA200` : ""}`;
     return `<button type="button" class="tm tm${lv}" data-t="${esc(s.t)}" title="${esc(lab)}" aria-label="${esc(lab)}" style="left:${b.x.toFixed(1)}px;top:${b.y.toFixed(1)}px;width:${Math.max(1, w).toFixed(1)}px;height:${Math.max(1, h).toFixed(1)}px;background:linear-gradient(160deg, rgba(${s.chg >= 0 ? "22,199,132" : "234,57,67"},${a.toFixed(2)}), rgba(12,21,38,.55))">
-      ${lv ? `<span class="t">${esc(s.t)}</span>` : ""}${lv >= 3 ? `<span class="p">${usd(s.price)}</span>` : ""}${lv >= 2 ? `<span class="c">${pct(s.chg, lv >= 3 ? 2 : 1)}</span>` : ""}
+      ${lv ? `<span class="t">${lv >= 3 ? logo(s, 1) : ""}${esc(s.t)}</span>` : ""}${lv >= 3 ? `<span class="p">${usd(s.price)}</span>` : ""}${lv >= 2 ? `<span class="c">${pct(s.chg, lv >= 3 ? 2 : 1)}</span>` : ""}
       ${lv >= 3 ? `<span class="v"><small>Vol</small> ${big(s.volD)}${ok(vc) ? `${w < 135 ? "<br>" : " "}<b>${vc >= 0 ? "▲" : "▼"}${vs(vc)}</b>` : ""}</span>` : lv === 2 && h >= 66 && w >= 88 ? `<span class="v"><small>Vol</small> ${big(s.volD)}</span>` : ""}${lv >= 3 && ok(ma) ? `<span class="v"><small>MA200</small> <b>${pct(ma, 0)}</b></span>` : ""}</button>`;
   }).join("");
 }
@@ -204,7 +210,7 @@ function fokus() {
   const isE = S.fk === "etf", l = isE ? etf : st, base = by.SPY && by.SPY.vola, mx = Math.max(...l.map(s => s.vola || 0));
   return `<div class="seg" role="group" aria-label="Jenis"><button type="button" data-set="fk:etf" aria-pressed="${isE}">ETF<span class="n">${etf.length}</span></button><button type="button" data-set="fk:saham" aria-pressed="${!isE}">Saham Individu<span class="n">${st.length}</span></button></div>
     <div class="note">${isE ? `<b>Mulai dari ETF pasar luas.</b> Satu ETF berisi banyak saham sehingga risikonya tersebar. ETF satu sektor atau satu negara tetap bisa sangat bergejolak; lihat angka gejolaknya. ETF leverage sengaja tidak masuk Fokus.` : `<b>Risiko lebih terpusat.</b> Hasil bergantung pada satu perusahaan. Bandingkan gejolaknya dengan S&amp;P 500 sebelum menentukan jumlah.`}</div>
-    <section class="panel"><div class="k">Gejolak tahunan, makin pendek makin tenang</div><div class="mal">${l.slice().filter(s => ok(s.vola)).sort((a, b) => a.vola - b.vola).map(s => `<button type="button" data-t="${esc(s.t)}"><b>${esc(s.t)}</b><i><u style="width:${(s.vola / mx * 100).toFixed(1)}%;background:var(--accent)"></u></i><span class="num">${pct(s.vola, 0, false)}</span></button>`).join("")}</div><span class="foot">Dihitung dari 60 hari bursa terakhir, dijadikan ukuran setahun.${base && !isE ? ` Pembanding: S&amp;P 500 (SPY) ${pct(base, 0, false)}.` : ""}</span></section>
+    <section class="panel"><div class="k">Gejolak tahunan, makin pendek makin tenang</div><div class="mal">${l.slice().filter(s => ok(s.vola)).sort((a, b) => a.vola - b.vola).map(s => `<button type="button" data-t="${esc(s.t)}">${logo(s, 1)}<b>${esc(s.t)}</b><i><u style="width:${(s.vola / mx * 100).toFixed(1)}%;background:var(--accent)"></u></i><span class="num">${pct(s.vola, 0, false)}</span></button>`).join("")}</div><span class="foot">Dihitung dari 60 hari bursa terakhir, dijadikan ukuran setahun.${base && !isE ? ` Pembanding: S&amp;P 500 (SPY) ${pct(base, 0, false)}.` : ""}</span></section>
     <div class="cards">${l.map(s => `<article class="card"><div class="card-h">${logo(s)}<div class="id"><b>${esc(s.t)}</b><span class="sub">${esc(s.name)}</span></div><div class="p"><b>${usd(s.price)}</b>${P(s.chg)}</div></div>${spark(s.spark)}
     <div class="chips">${s.etf ? `<span class="chip ${KIND[s.kind][0]}">${esc(s.kind)}</span>` : ""}${s.score ? `<span class="chip ${{ KUAT: "buy", PANTAU: "neu", LEMAH: "sell" }[s.score.label]}">${s.etf ? "Tren " : ""}${s.score.label} ${s.score.total}</span>` : ""}${earnNear(s) ? `<span class="chip neu">Earnings ${daysTo(s.earn)} hari lagi</span>` : ""}</div>
     <div class="stats">${tile("Gejolak tahunan", pct(s.vola, 0, false), base && ok(s.vola) && s.t !== "SPY" ? `${nf(s.vola / base, 1)}× S&amp;P 500` : "patokan pembanding")}${tile("Turun terdalam", pct(s.mdd, 0), "dari puncak, 1 tahun")}</div>
@@ -221,7 +227,7 @@ function table(cols, list, sort, key) {
     <tbody>${l.slice(0, n).map(s => `<tr data-t="${esc(s.t)}">${cols.map(x => `<td class="${x.l ? "l" : ""}">${x.f(s)}</td>`).join("")}</tr>`).join("")}</tbody></table>${l.length ? "" : none("Tidak ada yang cocok dengan filter ini")}</div>
     ${l.length > n ? `<button type="button" class="more" data-more="${key}">Tampilkan ${l.length - n} lagi</button>` : ""}`;
 }
-const nameCell = s => `<button type="button" class="tkr">${esc(s.t)}</button><span class="sub">${esc(s.name)}</span>`;
+const nameCell = s => `<span class="nmc">${logo(s, 1)}<span><button type="button" class="tkr">${esc(s.t)}</button><span class="sub">${esc(s.name)}</span></span></span>`;
 const fc = (k, v, t) => `<button type="button" class="fc" data-set="${k}:${v}" aria-pressed="${String(S[k]) === String(v)}">${t}</button>`;
 const match = (s, q) => !q || (s.t + " " + s.name + " " + s.tok.sym).toLowerCase().includes(q.toLowerCase());
 
