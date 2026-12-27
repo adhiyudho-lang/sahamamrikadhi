@@ -140,6 +140,8 @@ async function tokenVolume(tok) {
   tok.vol7 = done.length ? done.reduce((a, c) => a + +c[7], 0) / done.length : null;
 }
 
+// kode bursa Yahoo -> TradingView
+const EXCH = { NMS: "NASDAQ", NGM: "NASDAQ", NCM: "NASDAQ", NYQ: "NYSE", PCX: "AMEX", ASE: "AMEX", BTS: "CBOE" };
 const LEV = /\b(2x|3x|-1x|-2x|-3x|ultra|ultrapro|bull|bear|leveraged?|inverse|short|daily target)\b/i;
 (async () => {
   fs.mkdirSync(path.join(DIR, "c"), { recursive: true });
@@ -159,7 +161,7 @@ const LEV = /\b(2x|3x|-1x|-2x|-3x|ultra|ultrapro|bull|bear|leveraged?|inverse|sh
     // harga acuan = perdagangan terakhir, termasuk pre-market dan after-hours
     const seen = [[y.regularMarketTime, y.regularMarketPrice], [y.preMarketTime, y.preMarketPrice], [y.postMarketTime, y.postMarketPrice]].filter(x => x[0] && E.ok(x[1])).sort((a, b) => b[0] - a[0])[0];
     const etf = y.quoteType === "ETF", name = y.longName || y.shortName || t, bars = o.bars || 0;
-    const s = { ...o, t, stale: undefined, name, etf, lev: etf && LEV.test(name), core: core.includes(t), price: y.regularMarketPrice, chg: E.ok(y.regularMarketChangePercent) ? y.regularMarketChangePercent / 100 : null, at: y.regularMarketTime * 1000, ref: seen[1], refAt: seen[0] * 1000,
+    const s = { ...o, t, stale: undefined, name, ex: EXCH[y.exchange] || null, etf, lev: etf && LEV.test(name), core: core.includes(t), price: y.regularMarketPrice, chg: E.ok(y.regularMarketChangePercent) ? y.regularMarketChangePercent / 100 : null, at: y.regularMarketTime * 1000, ref: seen[1], refAt: seen[0] * 1000,
       vol: num(y.regularMarketVolume), volAvg: num(y.averageDailyVolume3Month), mcap: num(etf ? y.netAssets : y.marketCap), hi52: num(y.fiftyTwoWeekHigh), lo52: num(y.fiftyTwoWeekLow),
       pe: num(y.trailingPE), peFwd: num(y.forwardPE), epsFwd: num(y.epsForward), yld: num(y.trailingAnnualDividendYield), earn: !etf && y.earningsTimestampStart ? y.earningsTimestampStart * 1000 : null, earnEst: !!y.isEarningsDateEstimate, bars };
     s.tok = { ...tok[t], vol7: (o.tok || {}).vol7 ?? null };

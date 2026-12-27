@@ -28,6 +28,7 @@ const prem = s => refFresh() ? E.premium(tokPx(s.tok), s.ref) : s.tok.prem;
 const LIQ = { likuid: "buy", cukup: "neu", tipis: "sell" };
 const liqChip = k => k.liq ? `<span class="chip ${LIQ[k.liq]}">${{ likuid: "Likuid", cukup: "Cukup likuid", tipis: "Tipis" }[k.liq]}</span>` : "";
 const tokUrl = k => `https://www.tokocrypto.com/id/trade/${k.sym}_USDT`;
+const tvUrl = s => `https://www.tradingview.com/chart/?symbol=${encodeURIComponent((s.ex ? s.ex + ":" : "") + s.t.replace("-", "."))}`;
 const vma = s => ok(s.ma200) ? s.price / s.ma200 - 1 : null;
 
 /* ---------- potongan tampilan ---------- */
@@ -305,7 +306,7 @@ async function open(t) {
     <section class="tokbox"><div class="t"><b>${esc(k.sym)}</b>${liqChip(k)}<span class="num" data-px="${esc(k.sym)}">${usd(tokPx(k))}</span></div>
       <span>Selisih ke saham (${usd(s.ref)}): <span data-prem="${esc(k.sym)}">${P(prem(s), 2)}</span> · volume ${big(k.vol7)}/hari</span>${explain(s)}
       <div class="sim"><label>Simulasi beli $ <input type="number" id="amt" min="5" step="100" value="1000" inputmode="numeric"></label><span id="simOut" aria-live="polite">mengambil order book…</span></div><span class="sub">Simulasi memakai order book Binance; di Tokocrypto bisa berbeda.</span>
-      <div class="acts" style="margin-top:6px">${buyBtn(k)}</div></section>
+      <div class="acts" style="margin-top:6px">${buyBtn(k)}<a href="${tvUrl(s)}" target="_blank" rel="noopener">Buka di TradingView ↗</a></div></section>
     <div class="stats four">${tile("Nilai", big(s.mcap), s.etf ? "aset kelolaan" : "kapitalisasi")}${tile("P/E proyeksi", s.peFwd > 0 ? nf(s.peFwd, 1) + "×" : "–", s.pe > 0 ? `12 bulan: ${nf(s.pe, 1)}×` : "12 bulan: –")}${tile("Target analis", usd(s.target), s.target ? `${pct(s.target / s.price - 1, 0)} · ${s.analysts || 0} analis` : "tidak tersedia")}${tile("Rentang 52 mgg", rng === null ? "–" : pct(rng, 0, false), `${usd(s.lo52)} – ${usd(s.hi52)}`)}
       ${tile("Beta", ok(s.beta) ? nf(s.beta, 2) : "–", "1 = seirama pasar")}${tile("Dividen", s.yld ? pct(s.yld, 2, false) : "–", "per tahun")}${tile("Short", ok(s.short) ? pct(s.short, 1, false) : "–", "dari saham beredar bebas")}${tile("Earnings", s.earn && daysTo(s.earn) >= 0 ? etDay(s.earn, { day: "numeric", month: "short" }) : "–", s.earn ? (s.earnEst ? "perkiraan" : "terjadwal") : "tidak tersedia")}</div>
     ${s.etf ? "" : `<section class="panel"><div class="k">Insider terbaru</div>${tx.map(x => `<div class="row"><span class="chip ${x.k === "buy" ? "buy" : "sell"}">${x.k === "buy" ? "BELI" : "JUAL"}</span><span class="id">${esc(x.who)}<small>${esc(x.role)}</small></span><span class="r">${big(x.usd)}<small class="sub">${etDay(x.t + 432e5, { day: "numeric", month: "short" })}</small></span></div>`).join("") || none("Tidak ada transaksi pasar terbuka dalam 6 bulan")}</section>`}
