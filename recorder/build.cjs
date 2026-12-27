@@ -1,7 +1,7 @@
 /* Mengambil data dan menulis data/stocks.json, data/insider.json, data/c/<TICKER>.json.
    Tanpa API key. Cepat: harga + token (tiap run). Berat: candle, fundamental, insider, volume token (maks. sekali per 18 jam, atau FULL=1).
    Bila sumber gagal, data lama dipertahankan bersama jam aslinya; tidak ada angka yang ditebak. */
-const fs = require("fs"), path = require("path"), E = require("../engine.js");
+const fs = require("fs"), path = require("path"), E = require("../engine.js"), { parseToko, parseFng } = require("./parse.cjs");
 const DIR = path.join(__dirname, "..", "data"), now = Date.now();
 const UA = { "user-agent": "Mozilla/5.0" };
 const Y = "https://query1.finance.yahoo.com", BN = "https://data-api.binance.vision/api/v3", BW = "https://www.binance.com/bapi";
@@ -39,29 +39,74 @@ async function login() {
   throw new Error("crumb Yahoo tidak didapat");
 }
 
-/* ---------- token Binance ---------- */
-async function tokens() {
-  const [prod, rwa, alpha, t24] = await Promise.all([
+/* ---------- token: bStocks Binance yang sudah diumumkan tersedia di Tokocrypto ---------- */
+async function tokens(toko) {
+  const [prod, rwa, t24] = await Promise.all([
     get(BW + "/asset/v2/public/asset-service/product/get-products?includeEtf=true"),
     get(BW + "/defi/v1/public/wallet-direct/buw/wallet/market/token/rwa/stock/detail/list/ai"),
-    get(BW + "/defi/v1/public/wallet-direct/buw/wallet/cex/alpha/all/token/list"),
     get(BN + "/ticker/24hr")]);
-  const live = new Map(prod.data.filter(p => (p.tags || []).includes("bStocks") && p.st === "TRADING").map(p => [p.s, p]));
-  const px = new Map(t24.map(t => [t.symbol, t])), out = {};
-  const slot = t => out[t] || (out[t] = []);
-  for (const r of rwa.data) {
-    // type 3 = bStocks. Hanya bursa US; bStocks saham Hong Kong tidak ikut.
-    if (r.type !== 3 || r.chainId !== "56" || r.ec !== "US" || !live.has(r.cs)) continue;
-    const p = px.get(r.cs);
-    slot(r.ticker.replace(/[./]/g, "-")).push({ kind: "bstock", sym: r.symbol, pair: r.cs, name: live.get(r.cs).an, ca: r.contractAddress, mult: +r.multiplier, price: p ? +p.lastPrice : null, chg: p ? +p.priceChangePercent / 100 : null, vol24: p ? +p.quoteVolume : null, spread: p && +p.bidPrice ? +p.askPrice / +p.bidPrice - 1 : null });
-  }
-  for (const a of alpha.data) {
-    const m = a.rwaInfo && a.rwaInfo.metaInfo;
-    if (!/\(Ondo\)$/.test(a.name) || !m || a.offline || a.fullyDelisted) continue;
-    slot(m.ticker.replace(/[./]/g, "-")).push({ kind: "ondo", sym: a.symbol, name: a.name, ca: a.contractAddress, mult: +a.rwaInfo.multiplier || 1, price: +a.price || null, chg: +a.percentChange24h / 100, vol24: +a.volume24h || 0, vol7: null, spread: null });
-  }
+  const live = new Set(prod.data.filter(p => (p.tags || []).includes("bStocks") && p.st === "TRADING").map(p => p.s));
   if (!live.size) throw new Error("daftar bStocks kosong");
+  // type 3 = bStocks; hanya bursa US
+  const us = rwa.data.filter(r => r.type === 3 && r.chainId === "56" && r.ec === "US" && live.has(r.cs)), px = new Map(t24.map(t => [t.symbol, t]));
+  if (now - (toko.at || 0) > 18 * 36e5 || process.env.FULL === "1") {
+    try { await refreshToko(toko, us.map(r => r.symbol)); } catch (e) { warn(`Pengumuman Tokocrypto gagal dibaca, daftar ${toko.at ? new Date(toko.at).toISOString().slice(0, 10) : "awal"} dipakai: ${e.message}`); }
+  }
+  const out = {};
+  for (const r of us) {
+    const i = toko.list[r.symbol], p = px.get(r.cs);
+    if (!i) continue;
+    out[r.ticker.replace(/[./]/g, "-")] = { sym: r.symbol, pair: r.cs, since: i.since, about: i.about, url: i.url, guide: i.guide, price: p ? +p.lastPrice : null, chg: p ? +p.priceChangePercent / 100 : null, vol24: p ? +p.quoteVolume : null, spread: p && +p.bidPrice ? +p.askPrice / +p.bidPrice - 1 : null };
+  }
+  if (!Object.keys(out).length) throw new Error("daftar Tokocrypto kosong");
   return out;
+}
+async function refreshToko(toko, syms) {
+  const url = (q, p) => `https://support.tokocrypto.com/api/v2/help_center/articles/search.json?query=${encodeURIComponent(q)}&per_page=50&page=${p}`, seen = new Map();
+  for (const q of ["bStocks", "Tokenized Stocks", "Tambahkan Tokenized Stocks Baru", "delisting Tokenized Stocks"]) for (let p = 1; p <= 3; p++) {
+    const j = await get(url(q, p));
+    for (const a of j.results || []) seen.set(a.id, a);
+    if (!j.next_page) break;
+  }
+  const list = parseToko([...seen.values()], syms);
+  // pencarian bisa terpotong: token lama tetap ada kecuali ada pengumuman delisting
+  for (const [k, v] of Object.entries(list.on)) toko.list[k] = { ...toko.list[k], ...v };
+  for (const k of list.off) delete toko.list[k];
+  if (Object.keys(list.on).length) { toko.at = now; write("toko.json", toko); } else throw new Error("tidak ada pengumuman yang cocok");
+}
+
+/* ---------- sentimen, suku bunga, indeks, sektor ---------- */
+const SECT = { XLK: "Teknologi", XLC: "Komunikasi", XLY: "Konsumsi sekunder", XLP: "Konsumsi pokok", XLV: "Kesehatan", XLF: "Keuangan", XLI: "Industri", XLE: "Energi", XLB: "Bahan baku", XLU: "Utilitas", XLRE: "Properti" };
+const IDX = { spx: "^GSPC", ndq: "^IXIC", dow: "^DJI", vix: "^VIX", us10y: "^TNX" };
+async function macro(prev) {
+  const m = { ...prev }, part = async (n, f) => { try { m[n] = { at: now, ...(await f()) }; } catch (e) { warn(`${n} gagal, data lama dipakai: ${e.message}`); } };
+  await Promise.all([
+    part("fng", async () => {
+      const r = await fetch("https://feargreedmeter.com/", { headers: UA, signal: AbortSignal.timeout(25000) });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return parseFng(await r.text());
+    }),
+    part("fomc", async () => {
+      const [k, ny] = await Promise.all([get("https://api.elections.kalshi.com/trade-api/v2/events?series_ticker=KXFEDDECISION&status=open&with_nested_markets=true"), get("https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json")]);
+      const cal = JSON.parse(fs.readFileSync(path.join(__dirname, "../config/calendar.json"), "utf8")).events.filter(e => e.kind === "fomc"), rate = ny.refRates[0];
+      const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], meets = [];
+      for (const c of cal) {
+        const t = Date.parse(`${c.day}T${c.time}:00+07:00`), d = new Date(t - 5 * 36e5), id = `KXFEDDECISION-${String(d.getUTCFullYear()).slice(2)}${MON[d.getUTCMonth()]}`, ev = k.events.find(e => e.event_ticker === id);
+        if (t < now || !ev) continue;
+        const odds = E.fedOdds(ev.markets); if (odds) meets.push({ t, ...odds, vol: ev.markets.reduce((a, x) => a + (+x.volume_fp || 0), 0) });
+      }
+      if (!meets.length) throw new Error("tidak ada pertemuan yang cocok");
+      return { lo: rate.targetRateFrom, hi: rate.targetRateTo, meets: meets.slice(0, 4) };
+    }),
+    part("mkt", async () => {
+      const all = [...Object.values(IDX), ...Object.keys(SECT)], j = await get(`${Y}/v7/finance/spark?symbols=${encodeURIComponent(all.join(","))}&range=1y&interval=1d`), by = {};
+      for (const x of j.spark.result) { const r = x.response[0]; by[x.symbol] = { v: r.meta.regularMarketPrice, at: r.meta.regularMarketTime * 1000, c: r.indicators.quote[0].close.filter(E.ok) }; }
+      if (!by["^GSPC"] || by["^GSPC"].c.length < 200) throw new Error("data S&P 500 tidak lengkap");
+      const one = b => ({ v: r4(b.v), at: b.at, chg: r4(b.c.at(-1) / b.c.at(-2) - 1), chgM: r4(b.c.at(-1) / b.c.at(-22) - 1) });
+      const idx = {}; for (const [k, y] of Object.entries(IDX)) if (by[y] && by[y].c.length > 60) idx[k] = { ...one(by[y]), h: by[y].c.slice(-66).map(r4), ma50: r4(E.sma(by[y].c, 50)), ma200: r4(E.sma(by[y].c, 200)) };
+      return { idx, sect: Object.entries(SECT).filter(([t]) => by[t] && by[t].c.length > 22).map(([t, n]) => ({ t, n, ...one(by[t]) })) };
+    })]);
+  return m;
 }
 
 /* ---------- Yahoo ---------- */
@@ -73,11 +118,16 @@ async function quotes(list) {
   }
   return out;
 }
+// volume US$ sesi terakhir yang sudah selesai, dibanding sesi sebelumnya
+function dayVol(c) {
+  const last = E.lastClose(now), d = c.filter(x => x[0] * 1000 < last && x[5] > 0), a = d.at(-1), b = d.at(-2);
+  return a ? { volD: r4(a[4] * a[5]), volChg: b ? r4(a[4] * a[5] / (b[4] * b[5]) - 1) : null, volDay: a[0] * 1000, volHalf: E.isHalf(a[0] * 1000) } : {};
+}
 async function heavy(s) {
   const sym = encodeURIComponent(s.t);
   const ch = (await get(`${Y}/v8/finance/chart/${sym}?range=2y&interval=1d`)).chart.result[0], q = ch.indicators.quote[0];
-  const c = (ch.timestamp || []).map((t, i) => [Math.floor(t / 86400) * 86400, q.open[i], q.high[i], q.low[i], q.close[i], q.volume[i]].map(r4)).filter(x => x.slice(1, 5).every(E.ok));
-  if (c.length) { write(`c/${s.t}.json`, c.slice(-420)); Object.assign(s, E.trend(c.map(x => x[4])), { spark: c.slice(-60).map(x => r4(x[4])), bars: c.length }); for (const k of ["ma50", "ma200", "r5", "r21", "r126"]) s[k] = r4(s[k]); }
+  const c = (ch.timestamp || []).map((t, i) => [Math.floor(t / 86400) * 86400, q.open[i], q.high[i], q.low[i], q.close[i], q.volume[i]].map((v, j) => j ? r4(v) : v)).filter(x => x.slice(1, 5).every(E.ok));
+  if (c.length) { write(`c/${s.t}.json`, c.slice(-420)); Object.assign(s, E.trend(c.map(x => x[4])), E.risk(c.map(x => x[4])), dayVol(c), { spark: c.slice(-60).map(x => r4(x[4])), bars: c.length }); for (const k of ["ma50", "ma200", "r5", "r21", "r126", "vola", "mdd"]) s[k] = r4(s[k]); }
   const mods = s.etf ? "assetProfile,defaultKeyStatistics" : "assetProfile,financialData,defaultKeyStatistics,calendarEvents,insiderTransactions";
   const d = (await get(`${Y}/v10/finance/quoteSummary/${sym}?modules=${mods}&crumb=${encodeURIComponent(crumb)}`)).quoteSummary.result[0];
   const f = d.financialData || {}, k = d.defaultKeyStatistics || {}, a = d.assetProfile || {}, ev = (d.calendarEvents || {}).earnings || {};
@@ -94,33 +144,34 @@ const LEV = /\b(2x|3x|-1x|-2x|-3x|ultra|ultrapro|bull|bear|leveraged?|inverse|sh
 (async () => {
   fs.mkdirSync(path.join(DIR, "c"), { recursive: true });
   const prev = read("stocks.json", { list: [] }), old = new Map(prev.list.map(s => [s.t, s])), insider = read("insider.json", { tx: {} });
-  const core = JSON.parse(fs.readFileSync(path.join(__dirname, "../config/watchlist.json"), "utf8")).inti;
+  const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, "../config/watchlist.json"), "utf8")), core = cfg.inti;
   let tok;
-  try { [tok] = await Promise.all([tokens(), login()]); } catch (e) { warn(`Sumber utama gagal, data lama dipertahankan: ${e.message}`); return; }
-  const syms = [...new Set([...core, ...Object.keys(tok)])];
-  let q;
-  try { q = await quotes([...syms, "^VIX", "^GSPC", "^IXIC", "^TNX"]); } catch (e) { warn(`Harga Yahoo gagal, data lama dipertahankan: ${e.message}`); return; }
+  const toko = read("toko.json", { list: {} });
+  try { [tok] = await Promise.all([tokens(toko), login()]); } catch (e) { warn(`Sumber utama gagal, data lama dipertahankan: ${e.message}`); return; }
+  const syms = Object.keys(tok);
+  let q, mac;
+  try { [q, mac] = await Promise.all([quotes(syms), macro(prev.macro || {})]); } catch (e) { warn(`Harga Yahoo gagal, data lama dipertahankan: ${e.message}`); return; }
 
   const list = [];
   for (const t of syms) {
     const y = q[t], o = old.get(t) || {};
-    if (!y || !E.ok(y.regularMarketPrice)) { if (o.t) list.push({ ...o, tok: tok[t] || [], stale: true }); else warn(`${t}: tidak ada harga di Yahoo`); continue; }
+    if (!y || !E.ok(y.regularMarketPrice)) { if (o.t) list.push({ ...o, tok: tok[t], stale: true }); else warn(`${t}: tidak ada harga di Yahoo`); continue; }
     // harga acuan = perdagangan terakhir, termasuk pre-market dan after-hours
     const seen = [[y.regularMarketTime, y.regularMarketPrice], [y.preMarketTime, y.preMarketPrice], [y.postMarketTime, y.postMarketPrice]].filter(x => x[0] && E.ok(x[1])).sort((a, b) => b[0] - a[0])[0];
     const etf = y.quoteType === "ETF", name = y.longName || y.shortName || t, bars = o.bars || 0;
     const s = { ...o, t, stale: undefined, name, etf, lev: etf && LEV.test(name), core: core.includes(t), price: y.regularMarketPrice, chg: E.ok(y.regularMarketChangePercent) ? y.regularMarketChangePercent / 100 : null, at: y.regularMarketTime * 1000, ref: seen[1], refAt: seen[0] * 1000,
       vol: num(y.regularMarketVolume), volAvg: num(y.averageDailyVolume3Month), mcap: num(etf ? y.netAssets : y.marketCap), hi52: num(y.fiftyTwoWeekHigh), lo52: num(y.fiftyTwoWeekLow),
       pe: num(y.trailingPE), peFwd: num(y.forwardPE), epsFwd: num(y.epsForward), yld: num(y.trailingAnnualDividendYield), earn: !etf && y.earningsTimestampStart ? y.earningsTimestampStart * 1000 : null, earnEst: !!y.isEarningsDateEstimate, bars };
-    s.tok = (tok[t] || []).map(k => ({ ...k, vol7: ((o.tok || []).find(z => z.sym === k.sym) || {}).vol7 ?? null })).sort((a, b) => a.kind.localeCompare(b.kind));
+    s.tok = { ...tok[t], vol7: (o.tok || {}).vol7 ?? null };
     list.push(s);
   }
 
   let heavyAt = prev.heavyAt || 0;
-  const all = process.env.FULL === "1" || now - heavyAt > 18 * 36e5, todo = all ? list : list.filter(s => !s.bars);
+  const closed = E.lastClose(now) + 12e5; // data harian diambil ulang 20 menit setelah tiap sesi tutup
+  const all = process.env.FULL === "1" || (heavyAt < closed && now >= closed) || now - heavyAt > 26 * 36e5, todo = all ? list : list.filter(s => !s.bars || !("volD" in s));
   if (todo.length) {
     const bad = await pool(todo, 5, async s => { const tx = await heavy(s); if (tx) insider.tx[s.t] = tx; else delete insider.tx[s.t]; s.fAt = now; });
-    const bs = todo.flatMap(s => s.tok.filter(k => k.kind === "bstock")), bad2 = await pool(bs.map(k => Object.assign(k, { t: k.sym })), 5, tokenVolume);
-    bs.forEach(k => delete k.t);
+    const bad2 = await pool(todo, 5, s => tokenVolume(s.tok));
     [...bad, ...bad2].forEach(m => warn(m));
     if (all && bad.length < todo.length / 2) { heavyAt = now; insider.at = now; }
   }
@@ -129,11 +180,11 @@ const LEV = /\b(2x|3x|-1x|-2x|-3x|ultra|ultrapro|bull|bear|leveraged?|inverse|sh
   for (const s of list) {
     s.ins = insider.tx[s.t] ? E.insiderSum(insider.tx[s.t], now) : null;
     s.score = E.score(s, s.ins, spy && spy.r126);
-    for (const k of s.tok) { k.prem = r4(E.premium(k.price, k, s.ref)); k.liq = E.liquidity(k.kind === "ondo" ? k.vol24 : k.vol7, k.spread); }
+    s.tok.prem = r4(E.premium(s.tok.price, s.ref)); s.tok.liq = E.liquidity(s.tok.vol7, s.tok.spread);
+    s.kind = s.etf ? s.lev ? "Leverage/inverse" : cfg.jenisEtf[s.t] || "Tematik" : null;
   }
-  const idx = Object.fromEntries([["vix", "^VIX"], ["spx", "^GSPC"], ["ndq", "^IXIC"], ["us10y", "^TNX"]].filter(([, y]) => q[y]).map(([k, y]) => [k, { v: q[y].regularMarketPrice, chg: q[y].regularMarketChangePercent / 100, at: q[y].regularMarketTime * 1000 }]));
-  write("stocks.json", { at: now, heavyAt, idx, list });
+  for (const f of fs.readdirSync(path.join(DIR, "c"))) if (!keep.has(f.replace(/\.json$/, ""))) fs.unlinkSync(path.join(DIR, "c", f));
+  write("stocks.json", { at: now, heavyAt, tokoAt: toko.at, macro: mac, list });
   write("insider.json", insider);
-  const n = k => list.filter(s => s.tok.some(x => x.kind === k)).length;
-  console.log(`${list.length} saham/ETF · bStocks ${n("bstock")} · Ondo ${n("ondo")} · berskor ${list.filter(s => s.score).length} · data berat ${all ? "diperbarui" : "dipakai ulang"}`);
+  console.log(`${list.length} saham/ETF di Tokocrypto · berskor ${list.filter(s => s.score).length} · F&G ${mac.fng && mac.fng.v} · FOMC ${mac.fomc && Math.round(mac.fomc.meets[0].hike * 100)}% naik · data harian ${all ? "diperbarui" : "dipakai ulang"}`);
 })().catch(e => { console.error(e); process.exit(1); });

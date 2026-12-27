@@ -11,6 +11,15 @@
     return { ma50: sma(closes, 50), ma200: sma(closes, 200), r5: ret(closes, 5), r21: ret(closes, 21), r126: ret(closes, 126) };
   }
 
+  // Risiko: gejolak tahunan dari 60 return harian, dan penurunan terdalam dari puncak dalam 252 hari bursa.
+  function risk(closes) {
+    if (closes.length < 61) return { vola: null, mdd: null };
+    const c = closes.slice(-61), r = c.slice(1).map((x, i) => Math.log(x / c[i])), m = r.reduce((a, x) => a + x, 0) / r.length;
+    let top = 0, mdd = 0;
+    for (const x of closes.slice(-252)) { top = Math.max(top, x); mdd = Math.min(mdd, x / top - 1); }
+    return { vola: Math.sqrt(r.reduce((a, x) => a + (x - m) ** 2, 0) / (r.length - 1) * 252), mdd };
+  }
+
   /* ---------- skor 0-100 ---------- */
   const WEIGHTS = { trend: 40, value: 25, growth: 20, insider: 15 };
 
@@ -69,10 +78,51 @@
     return r;
   }
 
+  /* ---------- ringkasan pasar: lima sinyal, 1 mendukung, 0 netral, -1 menekan ---------- */
+  function signals({ spx, ma50, ma200, breadth, fng, vix, fomc }) {
+    const band = (x, lo, hi) => !ok(x) ? null : x >= hi ? 1 : x >= lo ? 0 : -1;
+    const v = {
+      trend: ok(spx) && ok(ma200) && ok(ma50) ? (spx > ma200 ? +(spx > ma50) : -1) : null,
+      breadth: band(breadth, .4, .6),
+      mood: !ok(fng) ? null : fng > 75 ? 0 : band(fng, 25, 56), // 25-55 netral; di atas 75 = terlalu serakah
+      vix: ok(vix) ? band(-vix, -30, -20) : null,
+      rate: fomc ? (fomc.cut > .5 ? 1 : fomc.hike > .5 ? -1 : 0) : null };
+    const l = Object.values(v).filter(x => x !== null), sum = l.reduce((a, x) => a + x, 0);
+    return { v, good: l.filter(x => x > 0).length, bad: l.filter(x => x < 0).length, n: l.length, state: sum >= 2 ? "Mendukung" : sum <= -2 ? "Menekan" : "Campuran" };
+  }
+  // Peluang keputusan The Fed dari harga pasar Kalshi (titik tengah bid/ask), dinormalkan ke 100%.
+  function fedOdds(markets) {
+    const o = { cut: 0, hold: 0, hike: 0 };
+    for (const m of markets) {
+      const b = +m.yes_bid_dollars, a = +m.yes_ask_dollars, p = Number.isFinite(b) && Number.isFinite(a) ? (a + b) / 2 : NaN, t = String(m.yes_sub_title || "");
+      const k = /^cut/i.test(t) ? "cut" : /^hike/i.test(t) ? "hike" : /maintain/i.test(t) ? "hold" : null;
+      if (!k || !Number.isFinite(p)) return null;
+      o[k] += p;
+    }
+    const s = o.cut + o.hold + o.hike;
+    return s > .8 && s < 1.25 ? { cut: o.cut / s, hold: o.hold / s, hike: o.hike / s } : null;
+  }
+
+  /* ---------- treemap (dari Whale Terminal): luas kotak sebanding dengan nilai ---------- */
+  function treemap(items, W, Hh) {
+    const xs = items.filter(i => i.value > 0).sort((a, b) => b.value - a.value), total = xs.reduce((s, i) => s + i.value, 0), out = [];
+    if (!total || W <= 0 || Hh <= 0) return out;
+    const k = W * Hh / total; let x = 0, y = 0, w = W, h = Hh, i = 0;
+    const worst = (row, sum, side) => { const s2 = sum * sum, w2 = side * side; return Math.max(w2 * row[0] / s2, s2 / (w2 * row[row.length - 1])); };
+    while (i < xs.length) {
+      const side = Math.min(w, h), row = [xs[i].value * k]; let sum = row[0], j = i + 1;
+      while (j < xs.length) { const a = xs[j].value * k; if (worst([...row, a], sum + a, side) > worst(row, sum, side)) break; row.push(a); sum += a; j++; }
+      const thick = sum / side; let off = 0;
+      row.forEach((a, n) => { const len = a / thick; out.push(Object.assign({}, xs[i + n], w >= h ? { x, y: y + off, w: thick, h: len } : { x: x + off, y, w: len, h: thick })); off += len; });
+      if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
+      i = j;
+    }
+    return out;
+  }
+
   /* ---------- token ---------- */
-  // Harga bStock di Binance Spot mengikuti 1 saham. Token Ondo mewakili `multiplier` saham.
-  const fair = (tok, stock) => tok.kind === "ondo" ? stock * tok.mult : stock;
-  const premium = (tokPrice, tok, stock) => ok(tokPrice) && tokPrice > 0 && ok(stock) && stock > 0 ? tokPrice / fair(tok, stock) - 1 : null;
+  // Harga bStock mengikuti 1 saham; multiplier hanya menambah saldo pemegang, jadi tidak dipakai di sini.
+  const premium = (tok, stock) => ok(tok) && tok > 0 && ok(stock) && stock > 0 ? tok / stock - 1 : null;
   function liquidity(avgVol, spread) {
     if (!ok(avgVol)) return null;
     if (avgVol >= 5e5 && (!ok(spread) || spread <= .0015)) return "likuid";
@@ -103,6 +153,14 @@
     const close = HALF.has(d.date) ? 780 : 960, end = HALF.has(d.date) ? 1020 : 1200;
     return d.min < 240 ? "tutup" : d.min < 570 ? "pre" : d.min < close ? "buka" : d.min < end ? "after" : "tutup";
   }
+  const isHalf = ms => HALF.has(new Date(ms).toISOString().slice(0, 10)); // ms = tengah malam UTC tanggal sesi
+  // Jam tutup sesi reguler terakhir yang sudah selesai.
+  function lastClose(ms) {
+    let t = Math.floor(ms / 3e5) * 3e5;
+    if (phaseAt(t) === "buka") while (phaseAt(t) === "buka") t -= 3e5;
+    for (let i = 0; i < 2100 && phaseAt(t) !== "buka"; i++) t -= 3e5;
+    return t + 3e5;
+  }
   function market(ms) {
     const phase = phaseAt(ms), m0 = Math.floor(ms / 6e4) * 6e4, want = phase === "buka" ? p => p !== "buka" : p => p === "buka";
     let t = m0;
@@ -110,5 +168,5 @@
     return { phase, next: t };
   }
 
-  return { WEIGHTS, clamp, ok, sma, trend, trendScore, valueScore, growthScore, insiderScore, score, insiderKind, insiderSum, fair, premium, liquidity, buyImpact, phaseAt, market };
+  return { WEIGHTS, clamp, ok, sma, trend, risk, signals, fedOdds, treemap, lastClose, isHalf, trendScore, valueScore, growthScore, insiderScore, score, insiderKind, insiderSum, premium, liquidity, buyImpact, phaseAt, market };
 });

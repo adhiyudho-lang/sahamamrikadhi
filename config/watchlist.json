@@ -1,4 +1,38 @@
 {
   "catatan": "Watchlist inti: tampil di tab Fokus dan paling atas di Beranda. Ubah daftar ini lalu push.",
-  "inti": ["NVDA","AAPL","MSFT","GOOGL","AMZN","META","TSLA","AVGO","AMD","TSM","MU","PLTR","NFLX","ORCL","COIN","MSTR","HOOD","CRCL","SPY","QQQ"]
+  "inti": [
+    "NVDA",
+    "AAPL",
+    "MSFT",
+    "GOOGL",
+    "AMZN",
+    "META",
+    "TSLA",
+    "AVGO",
+    "AMD",
+    "TSM",
+    "MU",
+    "PLTR",
+    "NFLX",
+    "ORCL",
+    "COIN",
+    "MSTR",
+    "HOOD",
+    "CRCL",
+    "SPY",
+    "QQQ"
+  ],
+  "jenisEtf": {
+    "SPY": "Pasar luas",
+    "QQQ": "Pasar luas",
+    "IWM": "Pasar luas",
+    "SMH": "Satu sektor",
+    "DRAM": "Satu sektor",
+    "EWJ": "Satu negara",
+    "EWY": "Satu negara",
+    "EWT": "Satu negara",
+    "EWZ": "Satu negara",
+    "EWZS": "Satu negara",
+    "KSTR": "Satu negara"
+  }
 }

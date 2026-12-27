@@ -7,9 +7,11 @@ test("jam bursa: hari kerja, libur, tutup awal, WIB musim panas/dingin", () => {
   A.equal(new Date(E.market(T("2026-12-26T21:33:00Z")).next).toISOString(), "2026-12-28T14:30:00.000Z");
   A.equal(new Date(E.market(T("2026-12-28T15:01:00Z")).next).toISOString(), "2026-12-28T21:00:00.000Z");
 });
-test("selisih: bStock 1:1 (multiplier tidak dipakai), Ondo dikali multiplier", () => {
-  A.ok(Math.abs(E.premium(87.51, { kind: "bstock", mult: 8 }, 87.33) - .00206) < 1e-4);
-  A.ok(Math.abs(E.premium(655, { kind: "ondo", mult: 10 }, 65.5)) < 1e-9); A.equal(E.premium(null, { kind: "bstock" }, 5), null);
+test("selisih token dan jam tutup terakhir", () => {
+  A.ok(Math.abs(E.premium(87.51, 87.33) - .00206) < 1e-4); A.equal(E.premium(null, 5), null); A.equal(E.premium(5, 0), null);
+  const c = s => new Date(E.lastClose(T(s))).toISOString();
+  A.equal(c("2026-12-27T12:00:00Z"), "2026-12-24T18:00:00.000Z"); A.equal(c("2026-12-28T16:00:00Z"), "2026-12-24T18:00:00.000Z"); A.equal(c("2026-12-28T21:01:00Z"), "2026-12-28T21:00:00.000Z");
+  A.equal(E.isHalf(T("2026-12-24")), true); A.equal(E.isHalf(T("2026-12-23")), false);
 });
 test("insider: hanya pasar terbuka, jendela 90 hari, beli bersih", () => {
   A.equal(E.insiderKind("Stock Award(Grant) at price 0.00"), null); A.equal(E.insiderKind("Sale at price 1"), "sell"); A.equal(E.insiderKind("Purchase at price 1"), "buy");
@@ -29,4 +31,21 @@ test("likuiditas dan simulasi beli", () => {
   A.equal(E.liquidity(6e5, .001), "likuid"); A.equal(E.liquidity(6e5, .003), "cukup"); A.equal(E.liquidity(1e4, 0), "tipis"); A.equal(E.liquidity(null, 0), null);
   const r = E.buyImpact([[100, 5], [110, 10]], 1050); A.equal(r.filled, 1); A.ok(Math.abs(r.qty - 10) < 1e-9); A.ok(Math.abs(r.slip - .05) < 1e-9);
   A.ok(E.buyImpact([[100, 1]], 200).filled === .5); A.equal(E.buyImpact([], 100), null);
+});
+test("peluang The Fed dinormalkan ke 100%", () => {
+  const m = (yes_sub_title, b, a) => ({ yes_sub_title, yes_bid_dollars: b, yes_ask_dollars: a });
+  const o = E.fedOdds([m("Hike 25bps", ".88", ".90"), m("Fed maintains rate", ".10", ".12"), m("Cut 25bps", ".00", ".02"), m("Hike >25bps", ".00", ".02")]);
+  A.ok(Math.abs(o.cut + o.hold + o.hike - 1) < 1e-9); A.ok(Math.abs(o.hike - .9 / 1.02) < 1e-9);
+  A.equal(E.fedOdds([m("Lainnya", ".5", ".5")]), null); A.equal(E.fedOdds([m("Hike 25bps", ".1", ".1")]), null);
+});
+test("sinyal pasar dan risiko", () => {
+  const s = E.signals({ spx: 110, ma50: 105, ma200: 100, breadth: .7, fng: 60, vix: 14, fomc: { cut: .1, hold: .2, hike: .7 } });
+  A.deepEqual(s.v, { trend: 1, breadth: 1, mood: 1, vix: 1, rate: -1 }); A.equal(s.state, "Mendukung");
+  A.equal(E.signals({ spx: 90, ma50: 95, ma200: 100, breadth: .3, fng: 90, vix: 35 }).state, "Menekan"); A.equal(E.signals({}).n, 0); A.equal(E.signals({ fng: 54 }).v.mood, 0);
+  const up = Array.from({ length: 80 }, (_, i) => 100 * 1.01 ** i); A.ok(E.risk(up).vola < 1e-6); A.equal(E.risk(up).mdd, 0);
+  A.ok(Math.abs(E.risk([...up, up[79] / 2]).mdd + .5) < 1e-9); A.equal(E.risk([1, 2]).vola, null);
+});
+test("treemap: luas sebanding nilai, tidak keluar bidang", () => {
+  const b = E.treemap([{ value: 60 }, { value: 30 }, { value: 10 }, { value: 0 }], 300, 200); A.equal(b.length, 3);
+  for (const x of b) { A.ok(Math.abs(x.w * x.h - x.value * 600) < 1e-6); A.ok(x.x + x.w < 300.001 && x.y + x.h < 200.001); }
 });
