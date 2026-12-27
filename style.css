@@ -181,7 +181,7 @@ details.how { font-size: 12.5px; color: var(--muted); } details.how summary { cu
 .fnext { display: grid; grid-template-columns: 54px minmax(0, 1fr) 82px; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); } .fnext .fbarx { height: 7px; } .fnext b { color: var(--fg); font-weight: 500; text-align: right; }
 .mstat { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; color: var(--muted); } .mstat b { color: var(--fg); }
 .verd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 6px 0 8px; } .verd b { font-size: 26px; } .verd span, .mut { color: var(--muted); font-size: 12.5px; }
-.sig { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 1px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; } .sig .chip { justify-self: start; grid-row: span 2; letter-spacing: 0; } .sig > span:last-child { color: var(--muted); font-size: 12.5px; } .sig + .foot { display: block; padding-top: 8px; border-top: 1px solid var(--line); }
+.sig { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 1px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; } .sig .chip { justify-self: start; grid-row: span 2; letter-spacing: 0; } .sig > span:last-child { color: var(--muted); font-size: 12.5px; } .sigs + .foot { display: block; padding-top: 8px; border-top: 1px solid var(--line); }
 .lc { position: relative; margin: 8px 0; height: 180px; touch-action: pan-y; } .lc svg { display: block; } .tip { position: absolute; top: 4px; pointer-events: none; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font-size: 12px; white-space: nowrap; } .tip span { color: var(--muted); } .tip b { font-family: var(--font-mono); }
 .ixs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; font-size: 12.5px; } @media (min-width: 560px) { .ixs { grid-template-columns: repeat(4, minmax(0, 1fr)); } } .ixs div { display: grid; gap: 1px; } .ixs div > span:first-child { color: var(--muted); } .ixs b { font: 600 15px var(--font-mono); }
 .khead, .hh { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; } .hh h2 { margin: 0; font-size: 16px; } .mini { display: flex; gap: 5px; flex-wrap: wrap; text-transform: none; letter-spacing: 0; } .mini .fc { padding: 4px 10px; font-size: 12px; }
@@ -199,3 +199,26 @@ details.how { font-size: 12.5px; color: var(--muted); } details.how summary { cu
 .tkv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 14px; font-size: 12.5px; color: var(--muted); } .tkv span { display: flex; justify-content: space-between; } .tkv span span { display: inline; } .tkv b { color: var(--fg); font: 500 12.5px var(--font-mono); } .acts > * { flex-basis: 92px; }
 .fbar #tsort { max-width: 240px; }
 @media (max-width: 480px) { .seg button { font-size: 12px; padding: 8px 3px; white-space: normal; } }
+.fx { display: grid; gap: 9px; } .fx > div, .ftop { display: grid; gap: 9px; align-content: start; min-width: 0; }
+
+/* ---------- ringkas: Galaxy Z Fold (layar dalam ±680px, layar depan ±344px) dan ponsel lain ---------- */
+@media (max-width: 1099px) {
+  .dials, .sum { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .sum { align-items: stretch; } .dials .fomc { grid-column: 1 / -1; }
+  .dials .panel, .sum .panel { padding: 11px 12px; } .dcard { gap: 6px; } .dcard p, .ptxt { font-size: 12.5px; line-height: 1.4; }
+  .gauge { max-width: 180px; } .dval b { font-size: 28px; } .dval span { font-size: 14px; } .dcard .foot, .sum .foot { font-size: 11px; }
+  .fx { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; } .ftop { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .fdate b { font-size: 15px; } .ftop .dval { flex-direction: column; align-items: flex-end; gap: 2px; } .ftop .dval span { font-size: 12px; } .fx > div { gap: 7px; }
+  .verd { margin: 3px 0 5px; } .verd b { font-size: 21px; } .sig { padding: 5px 0; grid-template-columns: 98px minmax(0, 1fr); font-size: 12.5px; line-height: 1.35; } .sig > span:last-child { font-size: 12px; }
+  .lc { height: 150px; } .ixs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; } .ixs b { font-size: 14px; }
+  .secb { gap: 4px; margin-top: 7px; } .secb div { font-size: 12px; } .secb i { height: 10px; } .brd { margin: 8px 0; gap: 4px; } .brd .fbarx { height: 14px; }
+}
+@media (max-width: 559px) {
+  main { padding-inline: 10px; } .dials, .sum { gap: 8px; } .dials .panel, .sum .panel { padding: 10px; } .dials .k, .sum .k { letter-spacing: .04em; font-size: 10px; }
+  .dval { gap: 6px; flex-wrap: wrap; } .dval b { font-size: 24px; } .dval span { font-size: 13px; } .dcard p, .ptxt { font-size: 12px; } .cmp { gap: 2px 10px; font-size: 11.5px; }
+  .fx { grid-template-columns: minmax(0, 1fr); }
+  .sum .panel { grid-column: 1 / -1; } .sigs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; } .sig { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; } .sig .chip { font-size: 10.5px; }
+  .lc { height: 125px; } .ixs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; font-size: 11px; } .ixs b { font-size: 12.5px; } .ixs i { width: 7px; height: 7px; margin-right: 3px; }
+}
+@media (max-width: 1099px) { .gauge text { font-size: 12px; } }
+@media (max-width: 559px) { .gauge text { font-size: 15px; } }
+@media (min-width: 560px) and (max-width: 1099px) { main { padding-top: 10px; } .fomc .foot { width: 48%; margin-top: -24px; } }
+.gauge { overflow: visible; }

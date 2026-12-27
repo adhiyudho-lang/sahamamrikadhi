@@ -123,12 +123,12 @@ const left = t => { const n = Math.round((Date.parse(wib(t, { year: "numeric", m
 function fomcCard() {
   const f = D.macro.fomc, ms = meets(); if (!ms.length) return `<section class="panel"><div class="k">FOMC berikutnya</div>${none("Data peluang belum tersedia")}</section>`;
   const m = ms[0], [k, n] = fedTop(m), T = { cut: "Bunga lebih rendah biasanya mendukung saham, terutama saham teknologi.", hold: "Bila sesuai perkiraan, reaksi pasar lebih ditentukan oleh nada konferensi pers.", hike: "Bunga lebih tinggi biasanya menekan saham, terutama yang mahal. Karena sudah diperkirakan, kejutannya justru bila bunga ditahan." };
-  return `<section class="panel dcard fomc"><div class="k">Suku bunga The Fed · FOMC berikutnya</div>
-    <div class="fdate"><b>${wib(m.t, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</b><span>${jam(m.t)} · ${left(m.t)}</span></div>
-    <div class="dval"><b style="color:${k === "hike" ? "var(--sell)" : k === "cut" ? "var(--buy)" : "var(--fg)"}">${pct(m[k], 0, false)}</b><span>peluang ${n.toLowerCase()}</span></div>${fedBar(m)}
-    <div class="fleg">${FED.map(([k, n, c]) => `<span><i style="background:${c}"></i>${n} <b>${pct(m[k], 0, false)}</b></span>`).join("")}</div>
-    <p>Bunga sekarang ${nf(f.lo)}–${nf(f.hi)}%. ${T[k]}</p>
-    ${ms.slice(1).map(x => `<div class="fnext"><span>${wib(x.t, { day: "numeric", month: "short" })}</span>${fedBar(x)}<b>${fedTop(x)[1]} ${pct(x[fedTop(x)[0]], 0, false)}</b></div>`).join("")}
+  return `<section class="panel dcard fomc"><div class="k">Suku bunga The Fed · FOMC berikutnya</div><div class="fx"><div>
+    <div class="ftop"><div class="fdate"><b>${wib(m.t, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</b><span>${jam(m.t)} · ${left(m.t)}</span></div>
+    <div class="dval"><b style="color:${k === "hike" ? "var(--sell)" : k === "cut" ? "var(--buy)" : "var(--fg)"}">${pct(m[k], 0, false)}</b><span>peluang ${n.toLowerCase()}</span></div></div>${fedBar(m)}
+    <div class="fleg">${FED.map(([k, n, c]) => `<span><i style="background:${c}"></i>${n} <b>${pct(m[k], 0, false)}</b></span>`).join("")}</div></div>
+    <div><p>Bunga sekarang ${nf(f.lo)}–${nf(f.hi)}%. ${T[k]}</p>
+    ${ms.slice(1).map(x => `<div class="fnext"><span>${wib(x.t, { day: "numeric", month: "short" })}</span>${fedBar(x)}<b>${fedTop(x)[1]} ${pct(x[fedTop(x)[0]], 0, false)}</b></div>`).join("")}</div></div>
     <span class="foot">Peluang dari harga pasar prediksi <a href="https://kalshi.com/markets/kxfeddecision" target="_blank" rel="noopener">Kalshi</a>, berubah terus.${old(f, 30)}</span></section>`;
 }
 const IDXS = [["spx", "S&P 500", "#3987e5"], ["ndq", "Nasdaq", "#c98500"], ["dow", "Dow Jones", "#9085e9"]];
@@ -139,9 +139,9 @@ function summary() {
   const R = [["trend", "Tren S&P 500", ok(spx.ma200) ? `${pct(spx.v / spx.ma200 - 1)} dari rata-rata 200 hari` : "tidak ada data"], ["breadth", "Saham yang ikut naik", br === null ? "tidak ada data" : `${pct(br, 0, false)} saham di atas MA200`], ["mood", "Sentimen", fg ? `Fear & Greed ${fg.v}, ${fngZone(fg.v)[0].toLowerCase()}` : "tidak ada data"], ["vix", "Gejolak", i.vix ? `VIX ${nf(i.vix.v, 1)}, ${VIXZ.find(a => i.vix.v < a[0])[1].toLowerCase()}` : "tidak ada data"], ["rate", "Suku bunga", fm ? `peluang ${fedTop(fm)[1].toLowerCase()} ${pct(fm[fedTop(fm)[0]], 0, false)}` : "tidak ada data"]];
   const L = { 1: ["Mendukung", "buy", "▲"], 0: ["Netral", "neu", "●"], "-1": ["Menekan", "sell", "▼"] }, mc = { Mendukung: "up", Menekan: "down", Campuran: "flat" }[g.state];
   const sec = mk ? mk.sect.slice().sort((a, b) => b[S.sk ? "chgM" : "chg"] - a[S.sk ? "chgM" : "chg"]) : [], key = S.sk ? "chgM" : "chg", mx = Math.max(...sec.map(x => Math.abs(x[key])), .001);
-  return `${head("Ringkasan pasar", ok(spx.at) ? `penutupan ${etDay(spx.at, { weekday: "long", day: "numeric", month: "short" })}` : "")}<div class="grid2">
+  return `${head("Ringkasan pasar", ok(spx.at) ? `penutupan ${etDay(spx.at, { weekday: "long", day: "numeric", month: "short" })}` : "")}<div class="grid2 sum">
   <section class="panel"><div class="k">Kondisi pasar untuk membeli saham</div><div class="verd"><b class="${mc}">${g.state}</b><span>${g.good} mendukung · ${g.n - g.good - g.bad} netral · ${g.bad} menekan</span></div>
-    ${R.map(([k, n, t]) => { const l = L[g.v[k]] || ["Tidak ada data", "dim", "–"]; return `<div class="sig"><span class="chip ${l[1]}">${l[2]} ${l[0]}</span><b>${esc(n)}</b><span>${esc(t)}</span></div>`; }).join("")}
+    <div class="sigs">${R.map(([k, n, t]) => { const l = L[g.v[k]] || ["Tidak ada data", "dim", "–"]; return `<div class="sig"><span class="chip ${l[1]}">${l[2]} ${l[0]}</span><b>${esc(n)}</b><span>${esc(t)}</span></div>`; }).join("")}</div>
     <span class="foot">Aturan sederhana, bukan ramalan. Selisih 2 sinyal atau lebih menentukan hasilnya.</span></section>
   <section class="panel"><div class="k">Indeks utama, 3 bulan</div>${mk ? `<div class="lc" id="lc" tabindex="0" role="img" aria-label="${IDXS.filter(x => i[x[0]]).map(([k, n]) => `${n} ${pct(i[k].v / i[k].h[0] - 1)}`).join(", ")} dalam 3 bulan"></div>
     <div class="ixs">${IDXS.filter(x => i[x[0]]).map(([k, n, c]) => `<div><span><i style="background:${c}"></i>${esc(n)}</span><b>${nf(i[k].v, 0)}</b>${P(i[k].chg)}</div>`).join("")}${i.us10y ? `<div><span>Obligasi 10 th</span><b>${nf(i.us10y.v)}%</b><span class="mut">imbal hasil</span></div>` : ""}</div>` : none("Data belum tersedia")}</section>
@@ -187,7 +187,7 @@ function drawHeat() {
 function drawLines() {
   const box = $("lc"); if (!box) return;
   const L = IDXS.filter(x => D.macro.mkt.idx[x[0]]).map(([k, n, c]) => { const h = D.macro.mkt.idx[k].h; return { n, c, v: h.map(x => x / h[0] - 1) }; }), N = Math.min(...L.map(l => l.v.length));
-  const W = box.clientWidth, H = 180, all = L.flatMap(l => l.v), lo = Math.min(0, ...all), hi = Math.max(0, ...all), X = i => i / (N - 1) * (W - 46), Y = v => 8 + (hi - v) / (hi - lo || 1) * (H - 16), step = [.01, .02, .05, .1, .2].find(s => (hi - lo) / s <= 5) || .5;
+  const W = box.clientWidth, H = box.clientHeight, all = L.flatMap(l => l.v), lo = Math.min(0, ...all), hi = Math.max(0, ...all), X = i => i / (N - 1) * (W - 46), Y = v => 8 + (hi - v) / (hi - lo || 1) * (H - 16), step = [.01, .02, .05, .1, .2].find(s => (hi - lo) / s <= 5) || .5;
   const grid = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) grid.push(Math.abs(v) < 1e-9 ? 0 : v);
   box.innerHTML = `<svg width="${W}" height="${H}">${grid.map(v => `<line x1="0" x2="${W - 46}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v ? "#1b2945" : "#56688a"}"/><text x="${W - 40}" y="${Y(v) + 4}" fill="#8a9bb8" font-size="11">${pct(v, 0)}</text>`).join("")}${L.map(l => `<polyline points="${l.v.slice(0, N).map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ")}" fill="none" stroke="${l.c}" stroke-width="2" stroke-linejoin="round"/>`).join("")}<line id="lcx" y1="0" y2="${H}" stroke="#8a9bb8" stroke-dasharray="3 3" visibility="hidden"/></svg><div class="tip" id="lct" hidden></div>`;
   const show = i => { const t = $("lct"), x = X(i), b = N - 1 - i; $("lcx").setAttribute("x1", x); $("lcx").setAttribute("x2", x); $("lcx").setAttribute("visibility", "visible"); t.hidden = false; t.innerHTML = `<span>${b ? `${b} hari bursa lalu` : "penutupan terakhir"}</span>${L.map(l => `<div><i style="background:${l.c}"></i>${esc(l.n)} <b>${pct(l.v[i])}</b></div>`).join("")}`; t.style.left = (x > W / 2 ? x - t.offsetWidth - 10 : x + 10) + "px"; };
