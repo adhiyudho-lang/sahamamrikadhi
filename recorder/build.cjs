@@ -1,7 +1,7 @@
 /* Mengambil data dan menulis data/stocks.json, data/insider.json, data/c/<TICKER>.json.
    Tanpa API key. Cepat: harga + token (tiap run). Berat: candle, fundamental, insider, volume token (maks. sekali per 18 jam, atau FULL=1).
    Bila sumber gagal, data lama dipertahankan bersama jam aslinya; tidak ada angka yang ditebak. */
-const fs = require("fs"), path = require("path"), E = require("../engine.js"), { parseToko, parseFng } = require("./parse.cjs");
+const fs = require("fs"), path = require("path"), E = require("../engine.js"), { parseToko, parseFng, parseCandles } = require("./parse.cjs");
 const DIR = path.join(__dirname, "..", "data"), now = Date.now();
 const UA = { "user-agent": "Mozilla/5.0" };
 const Y = "https://query1.finance.yahoo.com", BN = "https://data-api.binance.vision/api/v3", BW = "https://www.binance.com/bapi";
@@ -118,6 +118,11 @@ async function quotes(list) {
   }
   return out;
 }
+// lama di atas/bawah MA200 dan tandanya, dari sesi yang sudah selesai
+function maState(c) {
+  const last = E.lastClose(now), d = c.filter(x => x[0] * 1000 < last);
+  return { mad: E.maStreak(d), sig: E.maSignals(d) };
+}
 // volume US$ sesi terakhir yang sudah selesai, dibanding sesi sebelumnya
 function dayVol(c) {
   const last = E.lastClose(now), d = c.filter(x => x[0] * 1000 < last && x[5] > 0), a = d.at(-1), b = d.at(-2);
@@ -125,9 +130,9 @@ function dayVol(c) {
 }
 async function heavy(s) {
   const sym = encodeURIComponent(s.t);
-  const ch = (await get(`${Y}/v8/finance/chart/${sym}?range=2y&interval=1d`)).chart.result[0], q = ch.indicators.quote[0];
-  const c = (ch.timestamp || []).map((t, i) => [Math.floor(t / 86400) * 86400, q.open[i], q.high[i], q.low[i], q.close[i], q.volume[i]].map((v, j) => j ? r4(v) : v)).filter(x => x.slice(1, 5).every(E.ok));
-  if (c.length) { write(`c/${s.t}.json`, c.slice(-420)); Object.assign(s, E.trend(c.map(x => x[4])), E.risk(c.map(x => x[4])), dayVol(c), { spark: c.slice(-60).map(x => r4(x[4])), bars: c.length }); for (const k of ["ma50", "ma200", "r5", "r21", "r126", "vola", "mdd"]) s[k] = r4(s[k]); }
+  const ch = (await get(`${Y}/v8/finance/chart/${sym}?range=2y&interval=1d`)).chart.result[0];
+  const c = parseCandles(ch).map(x => x.map((v, j) => j ? r4(v) : v));
+  if (c.length) { write(`c/${s.t}.json`, c.slice(-420)); Object.assign(s, E.trend(c.map(x => x[4])), E.risk(c.map(x => x[4])), dayVol(c), maState(c), { spark: c.slice(-60).map(x => r4(x[4])), bars: c.length }); for (const k of ["ma50", "ma200", "r5", "r21", "r126", "vola", "mdd"]) s[k] = r4(s[k]); }
   const mods = s.etf ? "assetProfile,defaultKeyStatistics" : "assetProfile,financialData,defaultKeyStatistics,calendarEvents,insiderTransactions";
   const d = (await get(`${Y}/v10/finance/quoteSummary/${sym}?modules=${mods}&crumb=${encodeURIComponent(crumb)}`)).quoteSummary.result[0];
   const f = d.financialData || {}, k = d.defaultKeyStatistics || {}, a = d.assetProfile || {}, ev = (d.calendarEvents || {}).earnings || {};
@@ -170,7 +175,7 @@ const LEV = /\b(2x|3x|-1x|-2x|-3x|ultra|ultrapro|bull|bear|leveraged?|inverse|sh
 
   let heavyAt = prev.heavyAt || 0;
   const closed = E.lastClose(now) + 12e5; // data harian diambil ulang 20 menit setelah tiap sesi tutup
-  const all = process.env.FULL === "1" || (heavyAt < closed && now >= closed) || now - heavyAt > 26 * 36e5, todo = all ? list : list.filter(s => !s.bars || !("volD" in s));
+  const all = process.env.FULL === "1" || (heavyAt < closed && now >= closed) || now - heavyAt > 26 * 36e5, todo = all ? list : list.filter(s => !s.bars || !("mad" in s) || (s.volDay || 0) < Math.floor((closed - 12e5) / 864e5) * 864e5 && now >= closed);
   if (todo.length) {
     const bad = await pool(todo, 5, async s => { const tx = await heavy(s); if (tx) insider.tx[s.t] = tx; else delete insider.tx[s.t]; s.fAt = now; });
     const bad2 = await pool(todo, 5, s => tokenVolume(s.tok));

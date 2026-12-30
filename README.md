@@ -34,6 +34,7 @@ Token hanya hilang dari daftar bila ada pengumuman delisting atau berhenti di Bi
 
 - **Skor 0–100**: tren 40, valuasi 25, bisnis 20, insider 15. Bobot adalah penilaian, belum diuji historis. Komponen kosong tidak ditebak.
 - **Kondisi pasar**: lima sinyal (tren S&P 500, luas kenaikan, sentimen, VIX, suku bunga); selisih dua atau lebih menentukan hasil.
+- **Tanda MA200** (sama dengan Whale Terminal, dari penutupan harian): di atas > 60 hari bursa; golden cross MA50/MA200 maks. 14 hari lalu; tembus MA200 maks. 7 hari lalu dengan volume ≥ 1,5× rata-rata 20 hari.
 - **Gejolak**: simpangan baku 60 return harian, disetahunkan.
 - **Selisih**: bStocks dibanding 1 saham. Acuan = perdagangan saham terakhir, termasuk pre-market/after-hours.
 - **Likuiditas**: Likuid ≥ $500 rb/hari dan spread ≤ 0,15%; Cukup ≥ $50 rb dan ≤ 0,5%; selain itu Tipis.

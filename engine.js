@@ -11,6 +11,31 @@
     return { ma50: sma(closes, 50), ma200: sma(closes, 200), r5: ret(closes, 5), r21: ret(closes, 21), r126: ret(closes, 126) };
   }
 
+  // Posisi terhadap MA200, aturan sama dengan Whale Terminal. c = candle harian selesai [t,o,h,l,c,v].
+  // Lama berturut-turut tutup di sisi yang sama; capped = riwayat habis, jadi bisa lebih lama.
+  function maStreak(c, n = 200) {
+    if (!c || c.length < n) return null;
+    let s = 0; for (let i = c.length - n; i < c.length; i++) s += c[i][4];
+    let up = null, days = 0;
+    for (let i = c.length - 1; i >= n - 1; i--) {
+      const u = c[i][4] > s / n; if (up === null) up = u; else if (u !== up) return { up, days, capped: false };
+      days++; s += (i >= n ? c[i - n][4] : 0) - c[i][4];
+    }
+    return { up, days, capped: true };
+  }
+  // hold: > 60 hari di atas MA200. golden: MA50 memotong naik MA200, maks. 14 hari lalu.
+  // brk: tembus ke atas MA200 maks. 7 hari lalu dengan volume hari itu >= 1,5x rata-rata 20 hari sebelumnya.
+  const MA_RULE = { hold: 60, golden: 14, brk: 7, vol: 1.5, base: 20 };
+  function maSignals(c, R = MA_RULE) {
+    const s = maStreak(c), out = { hold: false, golden: 0, brk: null }; if (!s) return out;
+    const n = c.length, mean = (a, b, k) => c.slice(a, b).reduce((t, x) => t + x[k], 0) / (b - a), over = i => mean(i - 49, i + 1, 4) > mean(i - 199, i + 1, 4);
+    out.hold = s.up && s.days > R.hold;
+    for (let k = 1; k <= R.golden && n - k - 1 >= 199; k++) { if (!over(n - k)) break; if (!over(n - k - 1)) { out.golden = k; break; } }
+    const i = n - s.days;
+    if (s.up && !s.capped && s.days <= R.brk && i >= R.base) { const b = mean(i - R.base, i, 5), x = b > 0 ? c[i][5] / b : 0; if (x >= R.vol) out.brk = { days: s.days, x }; }
+    return out;
+  }
+
   // Risiko: gejolak tahunan dari 60 return harian, dan penurunan terdalam dari puncak dalam 252 hari bursa.
   function risk(closes) {
     if (closes.length < 61) return { vola: null, mdd: null };
@@ -168,5 +193,5 @@
     return { phase, next: t };
   }
 
-  return { WEIGHTS, clamp, ok, sma, trend, risk, signals, fedOdds, treemap, lastClose, isHalf, trendScore, valueScore, growthScore, insiderScore, score, insiderKind, insiderSum, premium, liquidity, buyImpact, phaseAt, market };
+  return { WEIGHTS, clamp, ok, sma, trend, maStreak, maSignals, risk, signals, fedOdds, treemap, lastClose, isHalf, trendScore, valueScore, growthScore, insiderScore, score, insiderKind, insiderSum, premium, liquidity, buyImpact, phaseAt, market };
 });

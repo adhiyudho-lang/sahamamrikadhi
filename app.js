@@ -156,22 +156,33 @@ function summary() {
   <section class="panel"><div class="k">Seberapa luas kenaikannya</div>${[["Naik vs turun, sesi terakhir", upN, dn, "naik", "turun"], ["Posisi terhadap MA200", above, m2.length - above, "di atas", "di bawah"]].map(([t, a, b, x, y]) => `<div class="brd"><span>${t}</span><div class="fbarx"><i style="flex:${a};background:var(--buy)"></i><i style="flex:${b};background:var(--sell)"></i></div><div class="brl"><b>${a} ${x}</b><b>${b} ${y}</b></div></div>`).join("")}
     <p class="ptxt">${br === null ? "" : br >= .6 ? "Kenaikan ditopang banyak saham. Ini lebih sehat daripada naik karena segelintir nama besar." : br >= .4 ? "Terbagi hampir rata. Pemilihan saham lebih menentukan daripada arah pasar." : "Sebagian besar saham sedang dalam tren turun, meski indeks bisa tetap tinggi karena saham raksasa."}</p><span class="foot">Dari ${st.length} saham di Tokocrypto, bukan seluruh bursa.</span></section></div>`;
 }
+// Tanda pada daftar MA200, sama dengan Whale Terminal. Hanya tampil selama harga masih di sisi yang cocok.
+const SIG = {
+  hold: ["Di atas >60 hari", "#16c784", `<path d="M1.5 12 6 7.5l3 2.5 5-6M10.5 4H14v3.5"/>`],
+  golden: ["Golden cross", "#f3ba2f", `<path d="M1.5 12.5C6 12 9 8 14.5 2.5"/><path d="M1.5 6.5c5 0 8 1.5 13 3.5" opacity=".55"/><circle cx="8" cy="8.2" r="2.1" fill="#f3ba2f" stroke="none"/>`],
+  brk: ["Tembus + volume", "#22d3ee", `<path d="M1.5 9h13" stroke-dasharray="2 2" opacity=".7"/><path d="M8 7V1.5M5.5 4 8 1.5 10.5 4M3.5 14.5v-2M8 14.5V11M12.5 14.5v-3"/>`] };
+const SIG_TXT = { hold: "Lebih dari 60 hari berturut-turut tutup di atas MA200. Tren naik sudah mapan.", golden: "MA50 baru memotong naik MA200, maksimal 14 hari lalu. Tren mulai berbalik naik.", brk: "Tutup di atas MA200 maks. 7 hari lalu, volume ≥ 1,5× rata-rata 20 hari." };
+const sigIcon = k => `<svg class="sg" viewBox="0 0 16 16" role="img" aria-label="${SIG[k][0]}" fill="none" stroke="${SIG[k][1]}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><title>${SIG[k][0]}</title>${SIG[k][2]}</svg>`;
+const sigOf = s => s.sig ? [vma(s) > 0 && s.sig.hold && "hold", s.sig.golden && "golden", vma(s) > 0 && s.sig.brk && "brk"].filter(Boolean) : [];
+const maDays = s => !s.mad ? "–" : s.mad.up !== (vma(s) > 0) ? "hari ini" : s.mad.days + (s.mad.capped ? "+" : "") + " hari";
 function home() {
   const m = E.market(Date.now()), top = D.list.filter(s => s.score && !s.etf && s.score.filled >= 85).sort((a, b) => b.score.total - a.score.total).slice(0, 6);
   const buys = D.list.filter(s => s.ins && s.ins.buyUsd >= 1e5 && s.ins.buyUsd > s.ins.sellUsd).sort((a, b) => (b.ins.buyUsd - b.ins.sellUsd) - (a.ins.buyUsd - a.ins.sellUsd)).slice(0, 6);
   const vd = Math.max(...D.list.map(s => s.volDay || 0)), half = D.list.some(s => s.volDay === vd && s.volHalf);
-  const pool = D.list.filter(s => ok(vma(s)) && (!S.macore || s.core)), up = pool.filter(s => vma(s) > 0).sort((a, b) => vma(b) - vma(a)), dn = pool.filter(s => vma(s) <= 0).sort((a, b) => vma(b) - vma(a)), list = S.ma ? up : dn, mx = Math.max(...list.map(s => Math.abs(vma(s))), .01), n = S.more.ma ? list.length : 20;
+  const noMa = D.list.filter(s => !ok(vma(s)) && (!S.macore || s.core)).length, pool = D.list.filter(s => ok(vma(s)) && (!S.macore || s.core)), up = pool.filter(s => vma(s) > 0).sort((a, b) => vma(b) - vma(a)), dn = pool.filter(s => vma(s) <= 0).sort((a, b) => vma(b) - vma(a)), list = S.ma ? up : dn, mx = Math.max(...list.map(s => Math.abs(vma(s))), .01), n = S.more.ma || list.length <= 24 ? list.length : 20;
   return `<div class="dials">${fngCard()}${vixCard()}${fomcCard()}</div>
   <div class="mstat"><b>${PHASE[m.phase]}</b><span>${m.phase === "buka" ? "Tutup" : "Buka"} ${tglJam(m.next)}</span></div>
   ${summary()}
   <section class="panel"><div class="hh"><h2>Heatmap</h2><div class="mini">${fc("hm", "", "Semua")}${fc("hm", "saham", "Saham")}${fc("hm", "etf", "ETF")}${fc("hm", "inti", "Watchlist")}</div></div>
     <p class="ptxt">Besar kotak = nilai perdagangan saham dalam 1 hari. Warna = perubahan harga. Ketuk untuk detail.</p><div class="tmap" id="heat"></div>
     <span class="foot">Vol = sesi ${vd ? new Intl.DateTimeFormat("id-ID", { timeZone: "UTC", weekday: "long", day: "numeric", month: "short" }).format(vd) : "terakhir"}, ▲▼ dibanding sesi sebelumnya.${half ? " Sesi itu hanya setengah hari, jadi wajar volumenya turun." : ""} MA200 = jarak harga dari rata-rata 200 hari.</span></section>
-  <section class="panel"><div class="hh"><h2>Posisi terhadap MA200</h2><div class="mini">${fc("macore", true, "Watchlist")}${fc("macore", false, "Semua")}</div></div>
+  <section class="panel"><div class="hh"><h2>Di atas MA200 harian <small>${up.length} dari ${pool.length} ${S.macore ? "watchlist" : "saham & ETF"} (${pct(pool.length ? up.length / pool.length : 0, 0, false)})</small></h2><div class="mini">${fc("macore", true, "Watchlist")}${fc("macore", false, "Semua")}</div></div>
     <div class="seg" role="group" aria-label="Posisi terhadap MA200"><button type="button" data-set="ma:true" aria-pressed="${S.ma}">Di atas (${up.length})</button><button type="button" data-set="ma:false" aria-pressed="${!S.ma}">Di bawah (${dn.length})</button></div>
-    <div class="mal">${list.slice(0, n).map(s => `<button type="button" data-t="${esc(s.t)}">${logo(s, 1)}<b>${esc(s.t)}</b><i><u style="width:${(Math.abs(vma(s)) / mx * 100).toFixed(1)}%;background:var(--${vma(s) > 0 ? "buy" : "sell"})"></u></i><span class="num ${cls(vma(s))}">${pct(vma(s))}</span></button>`).join("") || none("Tidak ada")}</div>
+    <div class="mal mas"><div class="mal-h"><span class="sgs">${Object.keys(SIG).map(k => `<span>${sigIcon(k)} ${SIG[k][0]} <b>${pool.filter(s => sigOf(s).includes(k)).length}</b></span>`).join("")}</span><span>jarak dari MA200 · lama di ${S.ma ? "atas" : "bawah"}nya</span></div>
+    ${list.slice(0, n).map(s => `<button type="button" data-t="${esc(s.t)}">${logo(s, 1)}<b>${esc(s.t)}</b><i><u style="width:${(Math.abs(vma(s)) / mx * 100).toFixed(1)}%;background:var(--${vma(s) > 0 ? "buy" : "sell"})"></u></i><span class="num ${cls(vma(s))}">${pct(vma(s), Math.abs(vma(s)) < .01 ? 1 : 0)}</span><span class="num d">${maDays(s)}</span><em>${sigOf(s).map(k => sigIcon(k)).join("")}</em></button>`).join("") || none("Tidak ada")}</div>
     ${list.length > n ? `<button type="button" class="more" data-more="ma" style="display:block;margin:0 auto 10px">Tampilkan ${list.length - n} lagi</button>` : ""}
-    <span class="foot">Di atas MA200 berarti tren jangka panjang naik. Jarak yang sangat jauh juga berarti harga sudah naik banyak. Ketuk nama untuk grafik.</span></section>
+    <div class="sgx">${Object.keys(SIG).map(k => `<div>${sigIcon(k)}<p><b style="color:${SIG[k][1]}">${SIG[k][0]}</b>${SIG_TXT[k]}</p></div>`).join("")}</div>
+    <span class="foot">Ikon = kandidat untuk dicek, bukan sinyal beli. Hari = hari bursa, jadi 60 hari sekitar 3 bulan. Tanda + = bisa lebih lama. Ketuk nama untuk grafik.${noMa ? ` ${noMa} belum punya riwayat 200 hari.` : ""}</span></section>
   <div class="grid2">
     <section class="panel"><div class="k">Skor tertinggi</div>${top.map(s => row(s, esc(s.name), scr(s))).join("") || none("Belum ada skor")}</section>
     <section class="panel"><div class="k">Insider beli bersih, 90 hari</div>${buys.map(s => row(s, `${s.ins.buyers} pembeli · jual ${big(s.ins.sellUsd)}`, `<span class="up">+${big(s.ins.buyUsd - s.ins.sellUsd)}</span>`)).join("") || none("Tidak ada pembelian bersih di atas $100 rb")}</section>

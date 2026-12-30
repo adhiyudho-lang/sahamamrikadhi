@@ -225,3 +225,11 @@ details.how { font-size: 12.5px; color: var(--muted); } details.how summary { cu
 /* ---------- logo perusahaan ---------- */
 .logo { overflow: hidden; } .logo.has { background: none; border-color: rgba(138,155,184,.25); } .logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .logo.sm { width: 24px; height: 24px; border-radius: 7px; font-size: 7px; } .nmc { display: flex; align-items: center; gap: 8px; } .tm .t { display: flex; align-items: center; gap: 6px; } .tm .logo { display: inline-grid; width: 20px; height: 20px; } .tm4 .logo { width: 26px; height: 26px; } .mal .logo { text-align: center; }
+/* ---------- daftar MA200 (dari Whale Terminal) ---------- */
+.hh h2 small { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 6px; }
+.mas button { grid-template-columns: 24px 54px minmax(0, 1fr) 50px 68px 54px; gap: 7px; } .mas .d { color: #c3cfe2; white-space: nowrap; } .mas em { display: flex; gap: 2px; }
+.mal-h { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px; margin-bottom: 3px; } .mal-h > span:last-child { margin-left: auto; }
+.sgs { display: flex; flex-wrap: wrap; gap: 3px 12px; color: #c3cfe2; } .sgs > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; } .mal .sgs { text-align: left; } .sg { width: 16px; height: 16px; flex: none; }
+.sgx { display: grid; gap: 8px; margin: 8px 0; } @media (min-width: 540px) { .sgx { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sgx div { display: flex; gap: 8px; background: rgba(6,11,22,.45); border: 1px solid var(--line); border-radius: 11px; padding: 7px 9px; } .sgx .sg { width: 20px; height: 20px; } .sgx p { margin: 0; font-size: 11.5px; line-height: 1.35; color: #c3cfe2; } .sgx b { display: block; font-size: 12.5px; }
+@media (max-width: 480px) { .mas button { grid-template-columns: 24px 46px minmax(0, 1fr) 44px 64px 34px; gap: 5px; font-size: 12.5px; } .mas em .sg { width: 15px; height: 15px; } }

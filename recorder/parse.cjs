@@ -34,4 +34,19 @@ function parseFng(html) {
   if (v === null || !head || +head[1] !== v) throw new Error("nilai Fear & Greed tidak terbaca");
   return { v, d1: n("Yesterday"), w1: n("1 Week Ago"), m1: n("1 Month Ago") };
 }
-module.exports = { text, parseToko, parseFng };
+// Candle harian Yahoo -> [tengah malam UTC, o,h,l,c,v]. Beberapa jam setelah tutup, close hari terakhir masih null: diambil dari meta.
+function parseCandles(ch) {
+  const q = ch.indicators.quote[0], m = ch.meta || {}, day = t => Math.floor(t / 86400) * 86400, T = ch.timestamp || [], last = T.length - 1, num = Number.isFinite;
+  return T.map((t, i) => {
+    const x = [day(t), q.open[i], q.high[i], q.low[i], q.close[i], q.volume[i]];
+    if (i === last && !num(x[4]) && num(m.regularMarketPrice) && day(m.regularMarketTime) === x[0]) {
+      const p = x[4] = m.regularMarketPrice;
+      if (!num(x[1])) x[1] = p;
+      if (!num(x[2])) x[2] = Math.max(p, x[1], num(m.regularMarketDayHigh) ? m.regularMarketDayHigh : p);
+      if (!num(x[3])) x[3] = Math.min(p, x[1], num(m.regularMarketDayLow) ? m.regularMarketDayLow : p);
+      if (!num(x[5]) && num(m.regularMarketVolume)) x[5] = m.regularMarketVolume;
+    }
+    return x;
+  }).filter(x => x.slice(1, 5).every(num));
+}
+module.exports = { text, parseToko, parseFng, parseCandles };

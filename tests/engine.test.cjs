@@ -49,3 +49,15 @@ test("treemap: luas sebanding nilai, tidak keluar bidang", () => {
   const b = E.treemap([{ value: 60 }, { value: 30 }, { value: 10 }, { value: 0 }], 300, 200); A.equal(b.length, 3);
   for (const x of b) { A.ok(Math.abs(x.w * x.h - x.value * 600) < 1e-6); A.ok(x.x + x.w < 300.001 && x.y + x.h < 200.001); }
 });
+test("MA200: lama, >60 hari, golden cross, tembus + volume", () => {
+  const mk = (cs, v = () => 100) => cs.map((c, i) => [i, c, c, c, c, v(i)]), rep = (n, c) => Array(n).fill(c), av = (w, i, m) => w.slice(i - m + 1, i + 1).reduce((a, x) => a + x, 0) / m;
+  const down = Array.from({ length: 250 }, (_, i) => 500 - i);
+  A.deepEqual(E.maStreak(mk([...down, ...rep(5, 900)])), { up: true, days: 5, capped: false }); A.deepEqual(E.maStreak(mk(down)), { up: false, days: 51, capped: true }); A.equal(E.maStreak(mk(rep(199, 1))), null);
+  const s = Array.from({ length: 420 }, (_, i) => 100 + 20 * Math.sin(i / 23)), side = i => s[i] > av(s, i, 200); let n = 1; while (side(419 - n) === side(419)) n++;
+  A.deepEqual(E.maStreak(mk(s)), { up: side(419), days: n, capped: false });
+  A.equal(E.maSignals(mk([...rep(260, 100), ...rep(61, 130)])).hold, true); A.equal(E.maSignals(mk([...rep(260, 100), ...rep(60, 130)])).hold, false);
+  const b = (n, x) => E.maSignals(mk([...rep(260, 100), ...rep(n, 130)], i => i === 260 ? x : 100)).brk;
+  A.deepEqual(b(3, 180), { days: 3, x: 1.8 }); A.equal(b(3, 140), null); A.equal(b(7, 150).days, 7); A.equal(b(8, 500), null);
+  const w = [...Array.from({ length: 230 }, (_, i) => 300 - i), ...Array.from({ length: 120 }, (_, i) => 70 + 3 * i)], d = mk(w); let x = 200; while (!(av(w, x, 50) > av(w, x, 200) && av(w, x - 1, 50) <= av(w, x - 1, 200))) x++;
+  for (const [k, g] of [[0, 0], [1, 1], [14, 14], [15, 0]]) A.equal(E.maSignals(d.slice(0, x + k)).golden, g);
+});
