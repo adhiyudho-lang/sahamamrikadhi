@@ -145,6 +145,67 @@
     return out;
   }
 
+  /* ---------- valuasi ala Warren Buffett ----------
+     Nilai intrinsik = owner earnings (surat pemegang saham 1986) didiskonto: 10 tahun + nilai sisa.
+     Belanja modal perawatan dianggap sebesar penyusutan (atau seluruh belanja modal bila lebih kecil).
+     f = { y:[{k,ni,eq,rev,gp,da,capex,ocf,sbc,ltd,ic,sh,div,buy}] tahun lama->baru, ttm:{ni}|null, px0:{k,p}, fx }; s = saham. */
+  const BF = { disc: .10, spread: .04, gEnd: .03, gMax: .12, gCut: .75, mos: .25, years: 10, minYears: 5 };
+  // Penyusutan di atas belanja modal boleh ditambahkan, asal kasnya benar-benar ada (amortisasi film Netflix bukan uang bebas).
+  function ownerEarn(x) {
+    if (!ok(x.da) || !ok(x.capex) || x.da <= x.capex) return x.ni;
+    return ok(x.ocf) ? Math.min(x.ni + x.da - x.capex, Math.max(x.ni, x.ocf - x.capex - (x.sbc || 0))) : x.ni;
+  }
+  const avg = a => { const x = a.filter(ok); return x.length ? x.reduce((t, v) => t + v, 0) / x.length : null; };
+  function intrinsic(oe, g, r, gEnd = BF.gEnd) {
+    if (!(oe > 0) || r <= gEnd) return null;
+    let v = 0, x = oe;
+    for (let i = 1; i <= 10; i++) { x *= 1 + (i <= 5 ? g : g + (gEnd - g) * (i - 5) / 5); v += x / (1 + r) ** i; }
+    return v + x * (1 + gEnd) / (r - gEnd) / (1 + r) ** 10;
+  }
+  function buffett(s, f, us10y, opinion) {
+    if (!f || !f.y || !(s.mcap > 0) || !(s.price > 0) || !(f.fx > 0)) return null;
+    const y = f.y.slice(-BF.years), n = y.length, ni = y.map(x => x.ni), last4 = y.slice(-4), L = y[n - 1] || {}, bank = /bank|insurance|capital markets|asset management/i.test(s.industry || "");
+    const loss = ni.filter(v => v <= 0).length, roes = y.map((x, i) => { const e = i && y[i - 1].eq > 0 && x.eq > 0 ? (x.eq + y[i - 1].eq) / 2 : x.eq; return e > 0 && ok(x.ni) ? x.ni / e : null; }), roe = avg(roes);
+    const oeOf = x => bank ? x.ni : ownerEarn(x), rec = y.map(oeOf);
+    if (f.ttm && ok(f.ttm.ni)) rec.push(f.ttm.ni + (rec[n - 1] - L.ni));
+    const recent = avg(rec.slice(-3)), a = avg(ni.slice(0, 3)), b = avg(ni.slice(-3)), cagr = n >= 6 && a > 0 && b > 0 ? (b / a) ** (1 / (n - 3)) - 1 : null;
+    // dasar laba: rata-rata 3 tahun; bila pernah rugi, dibatasi ROE rata-rata x modal sekarang supaya puncak siklus tidak dianggap normal
+    const cyc = loss > 1 || (loss > 0 && bank), one1 = loss === 1, oe = loss > 0 && roe !== null && L.eq > 0 ? Math.min(recent, roe * L.eq) : recent;
+    const g = cyc || cagr === null ? BF.gEnd : clamp(cagr * BF.gCut, 0, one1 ? BF.gMax / 2 : BF.gMax), r = Math.max(BF.disc, ok(us10y) ? us10y / 100 + BF.spread : 0);
+    const why = n < BF.minYears ? `riwayat laba baru ${n} tahun` : loss / n > .3 ? `rugi ${loss} dari ${n} tahun` : !(oe > 0) ? "laba normalnya negatif" : null;
+    // hasil per tahun bila dibeli di harga sekarang: tingkat diskonto yang membuat nilai = harga
+    let ret = null; if (intrinsic(oe, g, .035) !== null && !why) { let a1 = .035, b1 = .5; for (let i = 0; i < 40; i++) { const m = (a1 + b1) / 2; intrinsic(oe, g, m) * f.fx > s.mcap ? a1 = m : b1 = m; } ret = a1; }
+    const sh = s.mcap / s.price, per = x => x === null ? null : x * f.fx / sh, val = (gg, rr) => why ? null : per(intrinsic(oe, gg, rr));
+    const iv = val(g, r), lo = val(g / 2, r + .01), hi = val(cyc || cagr === null ? .05 : clamp(cagr, 0, one1 ? .08 : .15), r - .01), mos = iv ? (iv - s.price) / iv : null;
+
+    const T = [], add = (grp, k, name, st, txt) => T.push({ grp, k, name, st, txt }), band = (x, good, okay) => x === null ? null : x >= good ? 1 : x >= okay ? .5 : 0, p = (x, d = 0) => (x * 100).toFixed(d).replace(".", ",").replace("-", "−") + "%", o = opinion || {};
+    const have = k => last4.filter(x => ok(x[k])), gm = avg(have("gp").filter(x => x.rev > 0).map(x => x.gp / x.rev)), nm = avg(have("ni").filter(x => x.rev > 0).map(x => x.ni / x.rev)), roic = avg(have("ic").filter(x => x.ic > 0).map(x => x.ni / x.ic));
+    add("Bisnis", "paham", "Mudah dipahami", o.paham ? o.paham[0] : null, o.paham ? o.paham[1] : "Cek sendiri: bisakah Anda menjelaskan cara perusahaan ini mencari uang dalam satu kalimat?");
+    add("Bisnis", "laba", "Laba konsisten", n < BF.minYears ? 0 : loss === 0 && (cagr === null || cagr > 0) ? (n >= 8 ? 1 : .5) : loss <= 1 || loss / n <= .2 ? .5 : 0, `Untung ${n - loss} dari ${n} tahun${cagr !== null ? `, laba tumbuh ${p(cagr)} per tahun` : ""}`);
+    add("Bisnis", "moat", "Keunggulan tahan lama (moat)", o.moat ? o.moat[0] : null, o.moat ? o.moat[1] : "Cek sendiri: apa yang mencegah pesaing merebut pelanggannya dalam 10 tahun?");
+    if (!bank) add("Bisnis", "gm", "Kuat menentukan harga", band(gm, .4, .25), gm === null ? "Data margin kotor tidak ada" : `Margin kotor ${p(gm)}; Buffett suka di atas 40%`);
+    const s0 = last4.find(x => x.sh > 0), s1 = last4.filter(x => x.sh > 0).pop(), dil = s0 && s1 !== s0 ? (s1.sh / s0.sh) ** (1 / (s1.k - s0.k)) - 1 : null;
+    add("Manajemen", "saham", "Tidak menggerus pemegang saham", dil === null ? null : dil <= .002 ? 1 : dil <= .02 ? .5 : 0, dil === null ? "Data jumlah saham tidak ada" : `Jumlah saham ${dil < 0 ? "berkurang" : "bertambah"} ${p(Math.abs(dil), 1)} per tahun`);
+    let one = null, ot = "Data tidak cukup";
+    if (f.px0 && f.px0.p > 0) { const w = y.filter(x => x.k > f.px0.k), kept = w.length ? w.reduce((t, x) => t + x.ni - (x.div || 0) - (x.buy || 0), 0) * f.fx / sh : null, dp = s.price - f.px0.p; if (kept !== null) { one = kept <= 0 ? (dp > 0 ? 1 : 0) : band(dp / kept, 1, .5); ot = kept <= 0 ? (dp > 0 ? "Laba dikembalikan ke pemegang saham dan harga tetap naik" : "Laba tidak ditahan, harga juga turun") : `Tiap $1 laba ditahan menjadi $${(dp / kept).toFixed(1).replace(".", ",").replace("-", "−")} nilai saham`; } }
+    add("Manajemen", "satu", "Laba ditahan jadi nilai", one, ot);
+    add("Manajemen", "jujur", "Jujur dan tidak ikut-ikutan", null, "Cek sendiri: di surat tahunan, apakah direksi mengakui kesalahan, bukan hanya pamer?");
+    add("Keuangan", "roe", "ROE tinggi", band(roe, .15, .1), roe === null ? "Modal negatif, ROE tidak bermakna" : `Rata-rata ${p(roe)} dalam ${roes.filter(ok).length} tahun; syarat 15%`);
+    if (!bank) {
+      add("Keuangan", "roic", "Untung tanpa bantuan utang", band(roic, .12, .08), roic === null ? "Data tidak ada" : `Laba ${p(roic)} dari seluruh modal termasuk utang; syarat 12%`);
+      const DL = have("ltd").pop(), debt = DL && oe > 0 ? DL.ltd / oe : null; add("Keuangan", "utang", "Utang kecil", oe > 0 ? (debt === null ? null : debt <= 4 ? 1 : debt <= 6 ? .5 : 0) : 0, debt === null ? (oe > 0 ? "Data utang tidak ada" : "Laba normal negatif, utang tidak tertutup laba") : `Utang jangka panjang lunas dengan ${debt.toFixed(1).replace(".", ",")} tahun laba; syarat maks. 4`);
+      const cx = have("capex"), tot = cx.reduce((t, x) => t + x.ni, 0), cr = cx.length && tot > 0 ? cx.reduce((t, x) => t + x.capex, 0) / tot : null; add("Keuangan", "capex", "Tidak haus belanja modal", cx.length ? (cr === null ? 0 : cr <= .5 ? 1 : cr <= 1 ? .5 : 0) : null, cr === null ? (cx.length ? "Belanja modal tidak tertutup laba" : "Data tidak ada") : `Belanja modal ${p(cr)} dari laba; idealnya di bawah 50%`);
+    }
+    add("Keuangan", "nm", "Margin laba tebal", band(nm, .15, .08), nm === null ? "Data tidak ada" : `Laba bersih ${p(nm)} dari pendapatan; syarat 15%`);
+    add("Harga", "mos", "Diskon dari nilai intrinsik", mos === null ? 0 : mos >= BF.mos ? 1 : mos >= 0 ? .5 : 0, mos === null ? `Nilai tidak bisa dihitung: ${why}` : mos >= 0 ? `Lebih murah ${p(mos)}; syarat 25%` : `Harga ${(s.price / iv).toFixed(1).replace(".", ",")}× nilai intrinsik`);
+
+    const q = T.filter(x => x.grp !== "Harga" && x.st !== null), qs = q.reduce((t, x) => t + x.st, 0) / q.length, st = k => (T.find(x => x.k === k) || {}).st;
+    const biz = why ? "gagal" : qs >= .75 && st("laba") > 0 && st("roe") > 0 && st("moat") !== 0 && st("paham") !== 0 ? "layak" : qs >= .6 ? "ragu" : "gagal";
+    const open = st("moat") === null || st("paham") === null; // bagian yang tidak bisa dibaca dari angka belum dinilai
+    const verdict = biz === "gagal" ? "TIDAK LAYAK" : biz === "ragu" ? "BELUM MEYAKINKAN" : mos >= BF.mos ? "LAYAK, HARGA MENARIK" : mos >= 0 ? "LAYAK, HARGA WAJAR" : "LAYAK, TERLALU MAHAL";
+    return { iv, lo, hi, mos, buy: iv ? iv * (1 - BF.mos) : null, tests: T, q: qs, biz, open, ret, verdict, why, base: { oe: per(oe), g, r, cagr, cyc, n, from: y[0] && y[0].k, to: L.k } };
+  }
+
   /* ---------- token ---------- */
   // Harga bStock mengikuti 1 saham; multiplier hanya menambah saldo pemegang, jadi tidak dipakai di sini.
   const premium = (tok, stock) => ok(tok) && tok > 0 && ok(stock) && stock > 0 ? tok / stock - 1 : null;
@@ -193,5 +254,5 @@
     return { phase, next: t };
   }
 
-  return { WEIGHTS, clamp, ok, sma, trend, maStreak, maSignals, risk, signals, fedOdds, treemap, lastClose, isHalf, trendScore, valueScore, growthScore, insiderScore, score, insiderKind, insiderSum, premium, liquidity, buyImpact, phaseAt, market };
+  return { WEIGHTS, clamp, ok, BF, ownerEarn, intrinsic, buffett, sma, trend, maStreak, maSignals, risk, signals, fedOdds, treemap, lastClose, isHalf, trendScore, valueScore, growthScore, insiderScore, score, insiderKind, insiderSum, premium, liquidity, buyImpact, phaseAt, market };
 });

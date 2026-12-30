@@ -1,7 +1,7 @@
 /* Mengambil data dan menulis data/stocks.json, data/insider.json, data/c/<TICKER>.json.
    Tanpa API key. Cepat: harga + token (tiap run). Berat: candle, fundamental, insider, volume token (maks. sekali per 18 jam, atau FULL=1).
    Bila sumber gagal, data lama dipertahankan bersama jam aslinya; tidak ada angka yang ditebak. */
-const fs = require("fs"), path = require("path"), E = require("../engine.js"), { parseToko, parseFng, parseCandles } = require("./parse.cjs");
+const fs = require("fs"), path = require("path"), E = require("../engine.js"), { parseToko, parseFng, parseCandles, parseSec, parseYahooYears, mergeYears, YT } = require("./parse.cjs");
 const DIR = path.join(__dirname, "..", "data"), now = Date.now();
 const UA = { "user-agent": "Mozilla/5.0" };
 const Y = "https://query1.finance.yahoo.com", BN = "https://data-api.binance.vision/api/v3", BW = "https://www.binance.com/bapi";
@@ -140,6 +140,28 @@ async function heavy(s) {
   if (s.etf) return null;
   return ((d.insiderTransactions || {}).transactions || []).map(x => ({ t: num(x.startDate) * 1000, k: E.insiderKind(x.transactionText), who: x.filerName, role: x.filerRelation, sh: num(x.shares), usd: num(x.value) })).filter(x => x.k && x.t > now - 185 * 864e5);
 }
+/* ---------- laporan keuangan tahunan untuk valuasi ala Buffett: SEC (riwayat panjang) + Yahoo (4 tahun terakhir) ---------- */
+async function fund(s, bf, over) {
+  const o = bf.T[s.t] || {}, sym = encodeURIComponent(s.t), span = "period1=1262304000&period2=" + Math.ceil(now / 1000);
+  const types = [...Object.values(YT).map(x => "annual" + x), "trailingNetIncomeCommonStockholders"], ts = [];
+  for (let i = 0; i < types.length; i += 7) ts.push(...(await get(`${Y}/ws/fundamentals-timeseries/v1/finance/timeseries/${sym}?type=${types.slice(i, i + 7).join(",")}&${span}`)).timeseries.result);
+  const yh = parseYahooYears(ts); if (!yh.cur) { bf.T[s.t] = { at: now, y: [] }; return; }
+  let cik = over[s.t] || o.cik;
+  if (!cik) { const j = await get(`${Y}/v10/finance/quoteSummary/${sym}?modules=secFilings&crumb=${encodeURIComponent(crumb)}`), m = /sec-filings\/0*(\d{4,10})\//.exec(JSON.stringify(j)); cik = m && m[1]; }
+  let sec = {};
+  if (cik) { try { const r = await fetch(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik.padStart(10, "0")}.json`, { headers: { "user-agent": "stock-dashboard/1.0" }, signal: AbortSignal.timeout(40000) }); if (!r.ok) throw new Error("HTTP " + r.status); sec = parseSec(await r.json(), yh.cur); } catch (e) { if (o.y && o.y.length) throw new Error("SEC " + e.message); warn(`${s.t}: riwayat SEC tidak ada (${e.message})`); } await sleep(300); }
+  const y = mergeYears(sec, yh.by), first = y.find(x => x.d);
+  let px0 = null;
+  if (first) { const c = (await get(`${Y}/v8/finance/chart/${sym}?range=10y&interval=1mo`)).chart.result[0], q = c.indicators.quote[0].close, t = Date.parse(first.d) / 1000, i = (c.timestamp || []).findIndex((x, i) => x >= t - 3 * 864e2 && E.ok(q[i])); if (i >= 0 && c.timestamp[i] - t < 70 * 86400) px0 = { k: first.k, p: r4(q[i]) }; }
+  bf.T[s.t] = { at: now, cik, cur: yh.cur, y, ttm: yh.ttm && y.length && y.at(-1).d && yh.ttm.d > y.at(-1).d ? yh.ttm : null, px0 };
+}
+async function funds(list, over) {
+  const bf = read("bf.json", { T: {}, fx: {} }), st = list.filter(s => !s.etf), todo = st.filter(s => !bf.T[s.t] || now - bf.T[s.t].at > 7 * 864e5 || process.env.FULL === "1");
+  if (todo.length) (await pool(todo, 4, s => fund(s, bf, over))).forEach(m => warn("Keuangan " + m));
+  const keep = new Set(st.map(s => s.t)); for (const t in bf.T) if (!keep.has(t)) delete bf.T[t];
+  for (const c of new Set(Object.values(bf.T).map(x => x.cur).filter(Boolean))) { if (c === "USD") { bf.fx.USD = 1; continue; } try { const m = (await get(`${Y}/v8/finance/chart/${c}USD=X?range=5d&interval=1d`)).chart.result[0].meta; bf.fx[c] = m.regularMarketPrice; } catch (e) { warn(`Kurs ${c}: ${e.message}`); } }
+  write("bf.json", bf); return Object.values(bf.T).filter(x => x.y.length >= 8).length;
+}
 async function tokenVolume(tok) {
   const k = await get(`${BN}/klines?symbol=${tok.pair}&interval=1d&limit=8`), done = k.filter(c => c[6] < now).slice(-7);
   tok.vol7 = done.length ? done.reduce((a, c) => a + +c[7], 0) / done.length : null;
@@ -191,7 +213,8 @@ const LEV = /\b(2x|3x|-1x|-2x|-3x|ultra|ultrapro|bull|bear|leveraged?|inverse|sh
     s.kind = s.etf ? s.lev ? "Leverage/inverse" : cfg.jenisEtf[s.t] || "Tematik" : null;
   }
   for (const f of fs.readdirSync(path.join(DIR, "c"))) if (!keep.has(f.replace(/\.json$/, ""))) fs.unlinkSync(path.join(DIR, "c", f));
+  const long = await funds(list, JSON.parse(fs.readFileSync(path.join(__dirname, "../config/buffett.json"), "utf8")).cik);
   write("stocks.json", { at: now, heavyAt, tokoAt: toko.at, macro: mac, list });
   write("insider.json", insider);
-  console.log(`${list.length} saham/ETF di Tokocrypto · berskor ${list.filter(s => s.score).length} · F&G ${mac.fng && mac.fng.v} · FOMC ${mac.fomc && Math.round(mac.fomc.meets[0].hike * 100)}% naik · data harian ${all ? "diperbarui" : "dipakai ulang"}`);
+  console.log(`${list.length} saham/ETF di Tokocrypto · berskor ${list.filter(s => s.score).length} · F&G ${mac.fng && mac.fng.v} · FOMC ${mac.fomc && Math.round(mac.fomc.meets[0].hike * 100)}% naik · riwayat laba ≥ 8 tahun: ${long} · data harian ${all ? "diperbarui" : "dipakai ulang"}`);
 })().catch(e => { console.error(e); process.exit(1); });

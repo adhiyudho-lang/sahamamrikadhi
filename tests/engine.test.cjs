@@ -61,3 +61,15 @@ test("MA200: lama, >60 hari, golden cross, tembus + volume", () => {
   const w = [...Array.from({ length: 230 }, (_, i) => 300 - i), ...Array.from({ length: 120 }, (_, i) => 70 + 3 * i)], d = mk(w); let x = 200; while (!(av(w, x, 50) > av(w, x, 200) && av(w, x - 1, 50) <= av(w, x - 1, 200))) x++;
   for (const [k, g] of [[0, 0], [1, 1], [14, 14], [15, 0]]) A.equal(E.maSignals(d.slice(0, x + k)).golden, g);
 });
+test("Buffett: owner earnings, nilai intrinsik, MOS, vonis", () => {
+  A.equal(E.ownerEarn({ ni: 10, da: 4, capex: 9 }), 10); A.equal(E.ownerEarn({ ni: 10, da: 4, capex: 1, ocf: 20 }), 13); A.equal(E.ownerEarn({ ni: 10, da: 15, capex: 1, ocf: 9 }), 10); A.equal(E.ownerEarn({ ni: 10 }), 10);
+  A.ok(Math.abs(E.intrinsic(100, .03, .10) - 100 * 1.03 / .07) < 1e-6); A.equal(E.intrinsic(-1, .03, .1), null); A.equal(E.intrinsic(1, .03, .03), null);
+  const mk = (ni, o = {}) => ni.map((v, i) => ({ k: 2016 + i, ni: v, eq: 50, rev: 40, gp: 24, da: 2, capex: 2, ltd: 5, ic: 55, sh: 10, div: 0, buy: 0, ...o })), s = { price: 10, mcap: 100, industry: "Software" }, yes = { paham: [1, "a"], moat: [1, "b"] };
+  const flat = mk(Array(10).fill(10)), v = E.buffett(s, { y: flat, fx: 1, px0: { k: 2020, p: 5 } }, 4, yes);
+  A.ok(Math.abs(v.iv - E.intrinsic(10, 0, .1) / 10) < 1e-9); A.ok(Math.abs(v.mos - (v.iv - 10) / v.iv) < 1e-9); A.ok(v.lo <= v.iv && v.iv < v.hi); A.ok(Math.abs(E.intrinsic(10, 0, v.ret) - 100) < 1e-3); A.equal(v.buy, v.iv * .75);
+  A.equal(E.buffett(s, { y: mk(Array(10).fill(10)), fx: .5 }, 4, yes).iv, v.iv / 2); A.ok(Math.abs(E.buffett(s, { y: flat, fx: 1 }, 7, yes).base.r - .11) < 1e-9);
+  const g = Array.from({ length: 10 }, (_, i) => 5 * 1.1 ** i), cheap = E.buffett({ ...s, price: 5, mcap: 50 }, { y: mk(g), fx: 1, px0: { k: 2020, p: 1 } }, 4, yes);
+  A.equal(cheap.verdict, "LAYAK, HARGA MENARIK"); A.equal(cheap.open, false); A.equal(E.buffett({ ...s, price: 90, mcap: 900 }, { y: mk(g), fx: 1 }, 4, yes).verdict, "LAYAK, TERLALU MAHAL"); A.equal(E.buffett(s, { y: mk(g), fx: 1 }, 4).open, true);
+  const bad = E.buffett(s, { y: mk([1, -1, -1, -1, -1, 1, 1, 1, 1, 1]), fx: 1 }, 4, yes); A.equal(bad.iv, null); A.equal(bad.verdict, "TIDAK LAYAK"); A.match(bad.why, /rugi 4 dari 10/); A.equal(E.buffett(s, { y: mk([10, 10, 10]), fx: 1 }, 4, yes).iv, null);
+  const bank = E.buffett({ ...s, industry: "Banks - Diversified" }, { y: flat, fx: 1 }, 4, yes); A.ok(!bank.tests.some(t => ["utang", "capex", "roic", "gm"].includes(t.k))); A.equal(E.buffett(s, { y: flat }, 4), null);
+});

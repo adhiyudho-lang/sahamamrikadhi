@@ -1,0 +1,25 @@
+{
+  "catatan": "Penilaian kualitatif untuk watchlist: pendapat, bukan data. Nilai: 1 = ya, 0.5 = sebagian, 0 = tidak. Boleh diubah.",
+  "tanggal": "2026-12-30",
+  "cik": { "GOOGL": "1652044", "BRK-B": "1067983" },
+  "nilai": {
+    "NVDA": { "paham": [0.5, "Jual chip AI. Produknya jelas, tetapi permintaan 10 tahun ke depan sulit ditebak."], "moat": [0.5, "Ekosistem CUDA kuat, tetapi pelanggan besar membuat chip sendiri."] },
+    "AAPL": { "paham": [1, "iPhone dan layanan berlangganan."], "moat": [1, "Merek dan ekosistem membuat pelanggan jarang pindah."] },
+    "MSFT": { "paham": [1, "Langganan Office, Windows, dan cloud Azure."], "moat": [1, "Biaya pindah bagi perusahaan sangat tinggi."] },
+    "GOOGL": { "paham": [1, "Iklan pencarian, YouTube, dan cloud."], "moat": [1, "Dominan di pencarian. Pantau tekanan dari AI dan regulator."] },
+    "AMZN": { "paham": [1, "Toko online, iklan, dan cloud AWS."], "moat": [1, "Skala logistik dan AWS sulit ditiru."] },
+    "META": { "paham": [1, "Iklan di Facebook, Instagram, WhatsApp."], "moat": [1, "Efek jaringan miliaran pengguna. Pantau regulator dan belanja AI."] },
+    "TSLA": { "paham": [0.5, "Mobilnya jelas, tetapi harga saham bertumpu pada robotaxi dan robot."], "moat": [0.5, "Merek kuat, tetapi persaingan mobil listrik ketat."] },
+    "AVGO": { "paham": [0.5, "Chip jaringan dan AI plus software perusahaan."], "moat": [0.5, "Posisi kuat, tetapi bergantung pada sedikit pelanggan besar."] },
+    "AMD": { "paham": [0.5, "Chip komputer dan AI; teknologinya cepat berubah."], "moat": [0.5, "Pesaing kuat, bukan pemimpin di chip AI."] },
+    "TSM": { "paham": [1, "Pabrik chip untuk hampir semua perusahaan besar."], "moat": [1, "Teknologi terdepan. Risiko utamanya geopolitik Taiwan."] },
+    "MU": { "paham": [0.5, "Chip memori; labanya naik turun tajam mengikuti siklus."], "moat": [0, "Memori mirip komoditas: harga ditentukan pasar."] },
+    "PLTR": { "paham": [0.5, "Software analisis data untuk pemerintah dan perusahaan."], "moat": [0.5, "Sulit diganti setelah terpasang, tetapi rekam jejak labanya pendek."] },
+    "NFLX": { "paham": [1, "Langganan streaming."], "moat": [0.5, "Skala terbesar, tetapi harus terus belanja konten dan mudah dihentikan."] },
+    "ORCL": { "paham": [0.5, "Database dan cloud; kini banyak berutang untuk pusat data AI."], "moat": [0.5, "Database sulit diganti, cloud masih mengejar pesaing."] },
+    "COIN": { "paham": [0.5, "Bursa crypto; pendapatan mengikuti ramainya pasar."], "moat": [0.5, "Merek tepercaya di US, tetapi biaya transaksi tertekan pesaing."] },
+    "MSTR": { "paham": [0, "Nilainya hampir seluruhnya dari Bitcoin yang dipegang, bukan laba usaha."], "moat": [0, "Bitcoin bisa dibeli langsung oleh siapa saja."] },
+    "HOOD": { "paham": [0.5, "Aplikasi trading; pendapatan mengikuti ramainya pasar."], "moat": [0.5, "Kuat di investor muda, tetapi mudah pindah aplikasi."] },
+    "CRCL": { "paham": [0.5, "Penerbit USDC; untung dari bunga cadangan, jadi peka pada suku bunga."], "moat": [0.5, "USDC tepercaya, tetapi stablecoin pesaing terus bertambah."] }
+  }
+}

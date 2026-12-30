@@ -306,14 +306,47 @@ function event() {
     <p class="foot">${S.ev === "inti" && miss.length ? `Belum ada tanggal: ${miss.join(", ")}. ` : ""}Tanggal waktu New York. EPS = rata-rata proyeksi analis. Tanggal perkiraan bisa bergeser; cek situs perusahaan menjelang hari H. Harga sering melonjak atau jatuh setelah laporan.</p>`}`;
 }
 
+/* ---------- valuasi ala Warren Buffett ---------- */
+let bfP = null;
+const bfLoad = () => bfP || (bfP = Promise.all(["data/bf.json", "config/buffett.json"].map(async f => { const r = await fetch(f, { cache: "no-cache" }); if (!r.ok) throw new Error(f); return r.json(); })).catch(e => { bfP = null; throw e; }));
+const BFI = { 1: ["ok", "✓", "Lolos"], 0.5: ["mid", "~", "Sebagian"], 0: ["no", "✕", "Gagal"], null: ["na", "?", "Cek sendiri / data tidak ada"] };
+async function drawBf(s) {
+  let html;
+  try {
+    const [b, c] = await bfLoad(), f = b.T[s.t], v = f && E.buffett(s, { ...f, fx: b.fx[f.cur] }, D.macro.mkt?.idx.us10y?.v, c.nilai[s.t]);
+    html = v ? bfHtml(s, v, f, c) : none("Laporan keuangan perusahaan ini belum tersedia, jadi nilainya tidak dihitung.");
+  } catch (e) { console.error(e); html = none("Laporan keuangan gagal dimuat. Tutup lalu buka lagi detail ini."); }
+  const el = $("bf"); if (el && S.sheet === s.t) el.innerHTML = `<h2>Valuasi ala Warren Buffett</h2>${html}`;
+}
+function bfHtml(s, v, f, c) {
+  const n = k => v.tests.filter(x => x.st === k).length, x = v.base, m = v.mos, p0 = y => pct(y, 0, false).replace("+", "");
+  const A = v.biz === "gagal" ? ["sell", "TIDAK LAYAK", v.why ? `Belum bisa dipercaya untuk 10 tahun: ${v.why}.` : "Terlalu banyak syarat bisnis dan keuangan yang gagal."]
+    : v.biz === "ragu" ? ["neu", "BELUM MEYAKINKAN", "Sebagian syarat kuat, sebagian lemah. Lihat tanda ✕ dan ~ di bawah."]
+    : [v.open || m < 0 ? "neu" : "buy", v.open ? "ANGKANYA LAYAK, CEK MOAT DULU" : m < 0 ? "LAYAK DIPEGANG, TAPI SEDANG MAHAL" : "LAYAK DIPEGANG", v.open ? "Sebagian besar ukuran angkanya kuat, tetapi keunggulan bisnisnya belum dinilai." : "Bisnis dan keuangannya memenuhi sebagian besar syarat Buffett."];
+  const price = m === null ? "" : m >= E.BF.mos ? "Harga sekarang sudah memberi diskon yang cukup." : m >= 0 ? `Harga wajar, tetapi diskonnya belum 25%. Batas beli ${usd(v.buy)}.` : `Harga sekarang di atas nilai intrinsik. ${v.biz === "gagal" ? "" : `Batas beli ${usd(v.buy)}.`}`;
+  const top = Math.max(v.hi || 0, s.price) * 1.06, at = y => (y / top * 100).toFixed(1);
+  return `<div class="bfv ${A[0]}"><span>Layak dipegang 10 tahun?</span><b>${A[1]}</b><p>${A[2]} ${price}</p></div>
+    <div class="msg bft">${tile("Nilai intrinsik", v.iv ? usd(v.iv) : "–", v.iv ? `per saham, rentang ${usd(v.lo)} – ${usd(v.hi)}` : "tidak bisa dihitung")}${tile("Margin of safety", m === null ? "–" : `<span class="${m >= E.BF.mos ? "up" : m >= 0 ? "" : "down"}">${pct(m, 0)}</span>`, m === null ? "perlu nilai intrinsik" : m < 0 ? `harga ${nf(s.price / v.iv, 1)}× nilainya` : "syarat minimal 25%")}${tile("Batas harga beli", v.buy ? usd(v.buy) : "–", v.buy ? "nilai intrinsik − 25%" : "")}${tile("Perkiraan hasil", v.ret === null ? "–" : `${pct(v.ret, 1, false).replace("+", "")}/th`, v.ret === null ? "" : "bila dibeli sekarang dan asumsi tepat")}</div>
+    ${v.iv ? `<div class="bfr" role="img" aria-label="Harga ${usd(s.price)}, nilai intrinsik ${usd(v.iv)}, rentang ${usd(v.lo)} sampai ${usd(v.hi)}"><i style="left:${at(v.lo)}%;width:${(at(v.hi) - at(v.lo)).toFixed(1)}%"></i><u style="left:${at(v.iv)}%"></u><em style="left:${at(s.price)}%"></em></div><div class="bfl"><span><i class="r"></i>rentang nilai</span><span><i class="v"></i>nilai intrinsik</span><span><i class="p"></i>harga ${usd(s.price)}</span></div>` : `<p class="ptxt">Nilai intrinsik tidak dihitung: ${v.why}. Buffett melewati perusahaan yang labanya tidak bisa diperkirakan.</p>`}
+    <div class="hh" style="margin-top:12px"><h2>Syarat Buffett <small>${n(1)} lolos · ${n(.5)} sebagian · ${n(0)} gagal · ${n(null)} belum dinilai</small></h2></div>
+    <div class="bfc">${[...new Set(v.tests.map(t => t.grp))].map(g => `<div><div class="k">${g}</div>${v.tests.filter(t => t.grp === g).map(t => { const [k, ic, al] = BFI[t.st]; return `<div class="bfi"><span class="${k}" role="img" aria-label="${al}">${ic}</span><p><b>${t.name}</b>${esc(t.txt)}</p></div>`; }).join("")}</div>`).join("")}</div>
+    <details class="how"><summary>Cara menghitung</summary><ul>
+      <li><b>Owner earnings</b> = laba bersih + penyusutan − belanja modal perawatan, rata-rata 3 tahun terakhir${v.iv ? `: ${usd(x.oe)} per saham` : ""}. Belanja modal perawatan dianggap sebesar penyusutan, karena perusahaan tidak melaporkannya terpisah.${x.cyc ? " Perusahaan ini pernah rugi, jadi labanya dibatasi ROE rata-rata dan pertumbuhannya 3%." : ""}</li>
+      ${v.iv ? `<li><b>Pertumbuhan ${pct(x.g, 0, false).replace("+", "")}</b> per tahun selama 5 tahun, lalu turun ke 3%. Diambil dari 75% pertumbuhan laba historis, maksimal 12% (6% bila pernah rugi setahun).</li><li><b>Tingkat diskonto ${pct(x.r, 1, false).replace("+", "")}</b>: minimal 10%, atau obligasi US 10 tahun + 4%.</li><li>Rentang memakai pertumbuhan separuh dan diskonto +1% (bawah), sampai pertumbuhan penuh dan diskonto −1% (atas).</li>` : ""}
+      <li>Moat dan "mudah dipahami" adalah pendapat, bukan data${v.open ? "; untuk saham ini belum dinilai" : ` (ditulis ${tgl(Date.parse(c.tanggal))})`}. Buffett sendiri tidak pernah menerbitkan rumus pasti.</li>
+      <li>Laporan tahunan ${x.from}–${x.to} dari SEC dan Yahoo Finance${f.cur !== "USD" ? `, dikonversi dari ${esc(f.cur)}` : ""}. Bank dan asuransi dinilai dari laba bersih, tanpa syarat utang dan belanja modal.</li></ul></details>
+    <span class="foot">Perkiraan, bukan nasihat keuangan. Ubah sedikit asumsinya dan nilainya ikut berubah; pakai rentangnya, bukan satu angka.</span>`;
+}
+
 /* ---------- detail ---------- */
 async function open(t) {
-  const s = by[t]; if (!s) return; const k = s.tok;
+  const s = by[t]; if (!s) return; const k = s.tok; S.sheet = t;
   const tx = (INS.tx[t] || []).filter(x => x.usd > 0).slice(0, 6), rng = ok(s.hi52) && s.hi52 > s.lo52 ? (s.price - s.lo52) / (s.hi52 - s.lo52) : null;
   $("detail").innerHTML = `<div class="card-h">${logo(s)}<div class="id"><b>${esc(s.t)}</b><span class="sub">${esc(s.name)} · ${esc(s.industry || s.sector || "")}</span></div><div class="p"><b>${usd(s.price)}</b>${P(s.chg)}</div><button type="button" class="ibtn" id="x" aria-label="Tutup">✕</button></div>
     ${s.stale ? `<div class="note"><b>Harga saham gagal diperbarui.</b> Terakhir ${tglJam(s.at)}.</div>` : ""}
     <div id="chart" role="img" aria-label="Grafik candle harian ${esc(s.t)}"></div><div class="legend"><span><i style="background:#f3ba2f"></i>Rata-rata 50 hari</span><span><i style="background:#a78bfa"></i>Rata-rata 200 hari</span></div>
     ${s.score ? `<section class="panel"><div class="chips" style="margin-bottom:10px"><span class="chip ${{ KUAT: "buy", PANTAU: "neu", LEMAH: "sell" }[s.score.label]}">${s.score.label} ${s.score.total}/100</span>${s.score.filled < 100 ? `<span class="chip dim">${s.score.filled}% bobot terisi</span>` : ""}</div>${parts(s)}<ul class="why" style="margin-top:10px">${reasons(s).map(x => `<li>${x}</li>`).join("")}</ul></section>` : ""}
+    ${s.etf ? "" : `<section class="panel" id="bf"><h2>Valuasi ala Warren Buffett</h2><p class="empty">Memuat laporan keuangan…</p></section>`}
     <section class="tokbox"><div class="t"><b>${esc(k.sym)}</b>${liqChip(k)}<span class="num" data-px="${esc(k.sym)}">${usd(tokPx(k))}</span></div>
       <span>Selisih ke saham (${usd(s.ref)}): <span data-prem="${esc(k.sym)}">${P(prem(s), 2)}</span> · volume ${big(k.vol7)}/hari</span>${explain(s)}
       <div class="sim"><label>Simulasi beli $ <input type="number" id="amt" min="5" step="100" value="1000" inputmode="numeric"></label><span id="simOut" aria-live="polite">mengambil order book…</span></div><span class="sub">Simulasi memakai order book Binance; di Tokocrypto bisa berbeda.</span>
@@ -324,7 +357,7 @@ async function open(t) {
     <div class="acts">${s.etf ? "" : `<a href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(s.t)}&type=4&owner=only" target="_blank" rel="noopener">Form 4 di SEC</a>`}<a href="https://finance.yahoo.com/quote/${encodeURIComponent(s.t)}" target="_blank" rel="noopener">Yahoo Finance</a></div>
     <p class="foot">Harga saham ${tglJam(s.at)}${s.fAt ? ` · fundamental ${tgl(s.fAt)}` : ""}</p>`;
   const d = $("sheet"); if (!d.open) d.showModal(); d.scrollTop = 0; $("x").focus();
-  drawChart(t); sim(k);
+  drawChart(t); sim(k); if (!s.etf) drawBf(s);
 }
 let lwc;
 const loadLwc = () => lwc || (lwc = new Promise((r, j) => { const e = document.createElement("script"); e.src = "vendor/lightweight-charts.js"; e.onload = r; e.onerror = () => { lwc = null; j(new Error("grafik")); }; document.head.append(e); }));

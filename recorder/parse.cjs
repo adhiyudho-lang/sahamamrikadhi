@@ -49,4 +49,33 @@ function parseCandles(ch) {
     return x;
   }).filter(x => x.slice(1, 5).every(num));
 }
-module.exports = { text, parseToko, parseFng, parseCandles };
+// Laba dan modal tahunan dari SEC companyfacts (10-K/20-F). cur = mata uang laporan dari Yahoo.
+const yearKey = d => new Date(Date.parse(d) - 15 * 864e5).getUTCFullYear(); // tahun buku yang tutup awal Januari/September tetap satu kunci
+function parseSec(j, cur) {
+  const TAG = { ni: ["NetIncomeLossAvailableToCommonStockholdersBasic", "NetIncomeLoss", "ProfitLoss", "ProfitLossAttributableToOwnersOfParent"], eq: ["StockholdersEquity", "EquityAttributableToOwnersOfParent", "Equity"], rev: ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet", "Revenue"] }, by = {};
+  for (const [f, tags] of Object.entries(TAG)) for (const tag of tags) for (const ns of ["us-gaap", "ifrs-full"]) {
+    const u = ((j.facts[ns] || {})[tag] || { units: {} }).units[cur]; if (!u) continue;
+    const m = {};
+    for (const x of u) { if (!/^(10-K|20-F|40-F)/.test(x.form)) continue; if (x.start) { const d = (Date.parse(x.end) - Date.parse(x.start)) / 864e5; if (d < 350 || d > 380) continue; } else if (f !== "eq") continue; const k = yearKey(x.end); if (!m[k] || x.end > m[k][0] || (x.end === m[k][0] && x.filed >= m[k][1])) m[k] = [x.end, x.filed, x.val]; }
+    for (const k in m) { const o = by[k] || (by[k] = { k: +k }); if (o[f] === undefined) o[f] = m[k][2]; }
+  }
+  return by;
+}
+const YT = { ni: "NetIncomeCommonStockholders", eq: "StockholdersEquity", rev: "OperatingRevenue", rev2: "TotalRevenue", gp: "GrossProfit", da: "ReconciledDepreciation", capex: "CapitalExpenditure", ocf: "OperatingCashFlow", sbc: "StockBasedCompensation", ltd: "LongTermDebt", ic: "InvestedCapital", sh: "OrdinarySharesNumber", div: "CashDividendsPaid", buy: "RepurchaseOfCapitalStock" };
+function parseYahooYears(results) {
+  const by = {}, ttm = {}; let cur = null;
+  for (const r of results) {
+    const t = r.meta.type[0], a = (r[t] || []).filter(x => x && x.reportedValue && Number.isFinite(x.reportedValue.raw)), f = Object.keys(YT).find(k => t === "annual" + YT[k]);
+    if (t === "trailingNetIncomeCommonStockholders" && a.length) { const x = a.sort((p, q) => p.asOfDate.localeCompare(q.asOfDate)).at(-1); ttm.ni = x.reportedValue.raw; ttm.d = x.asOfDate; }
+    if (f) for (const x of a) { const k = yearKey(x.asOfDate), o = by[k] || (by[k] = { k, d: x.asOfDate }); o[f] = ["capex", "div", "buy"].includes(f) ? Math.abs(x.reportedValue.raw) : x.reportedValue.raw; if (f === "ni") cur = x.currencyCode; }
+  }
+  for (const o of Object.values(by)) { if (o.rev2 !== undefined) o.rev = o.rev2; delete o.rev2; }
+  return { by, ttm: ttm.ni === undefined ? null : ttm, cur };
+}
+// Gabungkan: Yahoo untuk tahun terbaru (lebih lengkap), SEC untuk riwayat panjang. Hanya tahun berurutan sampai yang terbaru.
+function mergeYears(sec, yh) {
+  const all = { ...sec }; for (const k in yh) all[k] = { ...sec[k], ...yh[k] };
+  const out = []; for (let k = Math.max(...Object.keys(all).filter(k => Number.isFinite(all[k].ni)).map(Number)); all[k] && Number.isFinite(all[k].ni) && out.length < 11; k--) out.unshift(all[k]);
+  return out;
+}
+module.exports = { YT, parseSec, parseYahooYears, mergeYears, text, parseToko, parseFng, parseCandles };

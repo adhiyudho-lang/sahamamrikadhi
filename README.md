@@ -35,6 +35,7 @@ Token hanya hilang dari daftar bila ada pengumuman delisting atau berhenti di Bi
 - **Skor 0–100**: tren 40, valuasi 25, bisnis 20, insider 15. Bobot adalah penilaian, belum diuji historis. Komponen kosong tidak ditebak.
 - **Kondisi pasar**: lima sinyal (tren S&P 500, luas kenaikan, sentimen, VIX, suku bunga); selisih dua atau lebih menentukan hasil.
 - **Tanda MA200** (sama dengan Whale Terminal, dari penutupan harian): di atas > 60 hari bursa; golden cross MA50/MA200 maks. 14 hari lalu; tembus MA200 maks. 7 hari lalu dengan volume ≥ 1,5× rata-rata 20 hari.
+- **Valuasi ala Buffett** (detail saham): syarat bisnis, manajemen, keuangan, harga; nilai intrinsik dari owner earnings (10 tahun + nilai sisa), margin of safety, kelayakan 10 tahun. Laporan tahunan dari SEC + Yahoo (`data/bf.json`, diperbarui mingguan). Pendapat soal moat ada di `config/buffett.json` dan boleh diubah.
 - **Gejolak**: simpangan baku 60 return harian, disetahunkan.
 - **Selisih**: bStocks dibanding 1 saham. Acuan = perdagangan saham terakhir, termasuk pre-market/after-hours.
 - **Likuiditas**: Likuid ≥ $500 rb/hari dan spread ≤ 0,15%; Cukup ≥ $50 rb dan ≤ 0,5%; selain itu Tipis.
